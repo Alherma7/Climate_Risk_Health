@@ -221,6 +221,26 @@ Run tests:
   `Pipeline` needed — no missing values, trees don't need scaling).
   `python -m src.train` reproduces the notebook's numbers exactly:
   F1=0.789, AUC=0.786, Final Score=**0.788** — new default baseline.
+- **2026-08-23** — Validated a batch of 3 small feature candidates
+  (`notebooks/04_feature_engineering_batch.ipynb`) against the XGBoost
+  baseline, following the project's rule of finishing feature work
+  before hyperparameter tuning:
+  - **Drop `hot_days_30d`**: confirmed an *exact* no-op (Final Score
+    0.7881 → 0.7881, identical per-fold numbers) — as predicted from
+    the EDA (constant column, zero variance, a tree can never split on
+    it). Adopted as a safe cleanup: `config.DROPPED_FEATURES` now also
+    excludes it.
+  - **`temperature_range`** (`max_temperature - min_temperature`, from
+    the starter notebook): F1 +0.0050 but AUC **-0.0005** — fails the
+    gate (a component regression is never adopted, however small).
+    Logged as a negative result; code stays in the notebook only, not
+    ported to `src/features.py`.
+  - **`is_rainy_day_current`** (`precipitation > 0`, from the starter
+    notebook): both F1 and AUC regress slightly — also a negative
+    result, same treatment.
+  - Combined variant correctly skipped (neither individual candidate
+    won). Net effect: `hot_days_30d` removed, nothing else changes.
+    XGBoost, Final Score 0.788, remains the default.
 
 ## Next steps
 
@@ -231,32 +251,38 @@ Run tests:
       (see Progress log). User confirmed XGBoost; graduated into
       `src/model.py::build_xgboost_baseline`, new default baseline
       (Final Score 0.788, up from 0.754).
-- [ ] Age×climate interaction features are now lower priority than
-      before: the gradient-boosted models already capture them
-      automatically (largest per-fold gain is in the fold where the
-      linear model struggled most), so hand-crafted interaction terms
-      would mainly matter if a linear model stays in play. Revisit only
-      if sticking with logistic regression for some reason (e.g.
-      interpretability).
-- [ ] Validate the starter notebook's extra engineered features
-      (`temperature_range`, `is_rainy_day_current`) against the current
-      best model before wiring them into `src/features.py`.
+- [x] Age×climate interaction features — deprioritized, not pursued:
+      the gradient-boosted models already capture them automatically
+      (largest per-fold gain in `notebooks/03_gradient_boosting_baselines.ipynb`
+      was in the fold where the linear model struggled most). Would
+      only matter if reverting to a linear model (e.g. for
+      interpretability) — not planned.
+- [x] Validate the starter notebook's extra engineered features
+      (`temperature_range`, `is_rainy_day_current`) — done 2026-08-23,
+      both failed the gate (see Progress log), logged as negative
+      results, not wired in.
 - [x] `location`/`latitude`/`longitude` handling — resolved 2026-08-23.
       User confirmed adopting variant B (drop `latitude`/`longitude`
       entirely; `location` was already excluded as the CV group). Now
       the default in `src/train.py` via `config.DROPPED_FEATURES`. New
       baseline: Final Score 0.754 (up from 0.735).
-- [ ] Drop `hot_days_30d` (constant column, zero variance, confirmed via
-      EDA) — low-risk cleanup, still needs a unit test on the drop logic
-      before wiring into `src/features.py` or `src/data.py`.
+- [x] Drop `hot_days_30d` — done 2026-08-23, confirmed an exact no-op,
+      now in `config.DROPPED_FEATURES`.
 - [ ] For the linear baseline specifically, consider dropping one of
       `elevation`/`slope` (r = 0.993) to reduce multicollinearity; not
-      needed for tree-based models.
-- [ ] Investigate class balance handling beyond `class_weight="balanced"`
-      (target is 65/35, moderate not severe) once gradient boosting is
-      tried — e.g. `scale_pos_weight` equivalents.
-- [ ] Hyperparameter tuning only after feature/model work is validated,
-      via random search reusing the `GroupKFold` harness (source: Dive
-      into Deep Learning Ch. 19; Bergstra & Bengio, JMLR 2012).
-- [ ] First leaderboard submission to sanity-check local CV against the
-      public score.
+      needed for tree-based models, so low priority now that XGBoost is
+      the default — only relevant if `build_logistic_regression_baseline`
+      is revisited.
+- [x] Investigate class balance handling beyond `class_weight="balanced"`
+      — done: XGBoost uses `scale_pos_weight` (neg/pos ratio, see
+      `src/train.py`), the tree-model equivalent.
+- [ ] **Next**: hyperparameter tuning for XGBoost via random search,
+      reusing the `GroupKFold` harness (source: Dive into Deep Learning
+      Ch. 19; Bergstra & Bengio, JMLR 2012) — feature/model work is now
+      validated (per step 8 of the project's workflow, this is the
+      right time to start tuning). Current defaults
+      (`config.XGBOOST_PARAMS`) are library-default-ish and untuned.
+- [ ] First leaderboard submission to sanity-check local CV (0.788)
+      against the public score — worth doing before or alongside
+      tuning, to catch any train/test discrepancy the local CV might
+      be missing.

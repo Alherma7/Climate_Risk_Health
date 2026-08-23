@@ -37,7 +37,11 @@ NON_FEATURE_COLS = [ID_COL, TARGET, DATE_COL, GROUP_COL]
 # confirmed with the user). Also matches the Zindi starter notebook's
 # own baseline (notebooks/00_starter_reference.ipynb), which drops the
 # same two columns.
-DROPPED_FEATURES = ["latitude", "longitude"]
+# hot_days_30d: constant column (always 0) confirmed in EDA
+# (notebooks/01_eda_signal_ranking.ipynb) and confirmed as an exact
+# no-op on CV score when dropped (notebooks/04_feature_engineering_batch.ipynb,
+# 2026-08-23) -- zero variance, a tree can never split on it.
+DROPPED_FEATURES = ["latitude", "longitude", "hot_days_30d"]
 
 RANDOM_STATE = 42
 CV_FOLDS = 5
