@@ -22,7 +22,12 @@ place them in `data/raw/` (already done in this checkout).
 ```
 py -3.13 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m ipykernel install --user --name climate-risk-health --display-name "Climate Risk Health (.venv)"
 ```
+
+Select the `Climate Risk Health (.venv)` kernel when opening any
+notebook under `notebooks/`, so it runs against the pinned
+`requirements.txt` environment rather than a system/Anaconda kernel.
 
 Run the baseline pipeline end to end:
 
@@ -78,26 +83,88 @@ Run tests:
   `day_of_year` date feature on known/invalid inputs, and the metric
   formula against hand-checkable F1/AUC values.
 
+- **2026-08-23** — Full EDA (`notebooks/01_eda_signal_ranking.ipynb`),
+  executed via a dedicated project kernel (`climate-risk-health`,
+  registered from `.venv`). Key findings:
+  - **No missing values** anywhere in train or test, before or after the
+    `climate_features.csv` merge.
+  - **Target is moderately imbalanced**: 65.1% climate-sensitive (1) vs.
+    34.9% not (0) — already addressed by `class_weight="balanced"` in the
+    baseline; revisit (e.g. `scale_pos_weight`) once gradient-boosted
+    models are tried.
+  - **Categorical columns match the data dictionary literally**: `zone`
+    is exactly `{Rural, Peri_urban}` (1972 / 1174), `gender` is exactly
+    `{Male, Female}` (1645 / 1501) — no undocumented categories.
+  - **The train/test split is spatial, not temporal**: both cover
+    2007–2022 with overlapping ranges (train 2007-10-02→2022-12-13, test
+    2007-11-24→2022-05-17). This confirms the generalization challenge
+    found earlier is specifically about unseen `location`s, not unseen
+    time periods — no time-based split is needed on top of `GroupKFold`.
+  - **`age` dominates single-feature signal by a wide margin**:
+    single-feature AUC (`max(AUC, 1-AUC)` of the raw value against the
+    target) is **0.734** for `age`, vs. 0.50–0.54 for every other numeric
+    feature (best of the rest: `max_daily_rain_30d` at 0.538). Target
+    rate by age band tells a clear story: `<=1y` → 81.8% (n=1393, the
+    single largest age group), `1-5y` → 90.6% (n=363), `5-15y` → 62.1%,
+    `15-40y` → 52.1%, `40-60y` → 46.6%, `60+y` → 29.6%. This strongly
+    suggests `is_climate_sensitive` tracks specific causes of death
+    concentrated in young children, not raw climate exposure. **Biggest
+    implication for feature engineering**: age×climate interaction terms
+    are a much more promising direction than climate features alone, and
+    should be prioritized in the next validation round.
+  - **`hot_days_30d` is a constant column (always 0)** for every record
+    in this dataset — no day in any 30-day window exceeded the 35°C
+    threshold. Zero variance, so it contributes no signal (`NaN` on the
+    single-feature AUC check, correctly, since `nunique() < 2`). Drop
+    candidate — carries no risk either way, but no reason to keep it.
+  - **`elevation` and `slope` are almost collinear** (r = 0.993), and the
+    `rain_sum_*`/`tavg_*` window families are highly correlated with each
+    other as expected (e.g. `tavg_7d` vs `tavg_30d` r = 0.877,
+    `rain_sum_30d` vs `rain_days_30d` r = 0.822) — relevant for any future
+    feature-selection or regularization step, especially for the linear
+    baseline.
+  - `zone`/`gender` target-rate spread is small (Peri_urban 64.1% vs.
+    Rural 65.7%; Female 67.2% vs. Male 63.2%) and `day_of_year` shows
+    almost no seasonal signal on its own (AUC 0.509) — consistent with
+    their low ranking, no surprises.
+  - `ndvi_30d`/`ndvi_90d` stay within the documented [-1, 1] range
+    (observed 0.32–0.84), `elevation` (1088–1660 m) and `slope`
+    (0.01–5.57°) are plausible for the Iganga/Uganda region — no data
+    quality issue found in the literal range checks.
+
 ## Next steps
 
-- [ ] Full EDA notebook (`notebooks/01_eda_*.ipynb`): missing values,
-      target balance, single-feature signal (AUC/correlation) per raw and
-      downloaded climate feature, before deciding what's worth
-      engineering further.
+- [x] Full EDA notebook (`notebooks/01_eda_signal_ranking.ipynb`) —
+      done 2026-08-23, findings above.
+- [ ] **Priority, per EDA**: engineer and validate age×climate
+      interaction features (e.g. age band × rain/temperature window
+      features) — age alone (AUC 0.734) vastly outranks any raw climate
+      feature (≤0.538), so interactions are the most promising untested
+      direction, not more climate windows on their own.
 - [ ] Validate the starter notebook's extra engineered features
       (`temperature_range`, `is_rainy_day_current`) against the
       GroupKFold baseline before wiring them into `src/features.py`.
 - [ ] Try gradient-boosted tree baselines (LightGBM / XGBoost / CatBoost)
       as a validated experiment against the logistic regression baseline
-      (source: Hands-On ML Ch. 7, Building ML Systems Ch. 8).
+      (source: Hands-On ML Ch. 7, Building ML Systems Ch. 8) — trees
+      would also capture age×climate interactions without hand-crafting
+      them, worth comparing against the manual-interaction approach
+      above.
 - [ ] Decide how to handle `location` / `latitude` / `longitude` at
       inference time, given train/test locations are almost entirely
       disjoint (drop, geo-cluster into coarser regions, or
       distance-to-nearest-train-location features) — needs human review,
       since this is a modeling judgment call with no single "correct"
       source.
+- [ ] Drop `hot_days_30d` (constant column, zero variance, confirmed via
+      EDA) — low-risk cleanup, still needs a unit test on the drop logic
+      before wiring into `src/features.py` or `src/data.py`.
+- [ ] For the linear baseline specifically, consider dropping one of
+      `elevation`/`slope` (r = 0.993) to reduce multicollinearity; not
+      needed for tree-based models.
 - [ ] Investigate class balance handling beyond `class_weight="balanced"`
-      once EDA confirms the target distribution.
+      (target is 65/35, moderate not severe) once gradient boosting is
+      tried — e.g. `scale_pos_weight` equivalents.
 - [ ] Hyperparameter tuning only after feature/model work is validated,
       via random search reusing the `GroupKFold` harness (source: Dive
       into Deep Learning Ch. 19; Bergstra & Bengio, JMLR 2012).
