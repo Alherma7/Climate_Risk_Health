@@ -4,11 +4,12 @@ Run as a script from the project root: `python -m src.train`.
 """
 
 import pandas as pd
-from pandas.api.types import is_numeric_dtype
 
 from src.config import (
+    DROPPED_FEATURES,
     GROUP_COL,
     ID_COL,
+    NON_FEATURE_COLS,
     OUTPUTS_DIR,
     SUBMISSION_LABEL_COL,
     SUBMISSION_PROBA_COL,
@@ -16,7 +17,7 @@ from src.config import (
 )
 from src.data import load_raw_data, save_output
 from src.evaluate import cross_validate_grouped
-from src.features import add_date_features
+from src.features import add_date_features, select_feature_columns
 from src.model import build_logistic_regression_baseline, predict
 
 
@@ -25,24 +26,9 @@ def main() -> None:
     train = add_date_features(train)
     test = add_date_features(test)
 
-    feature_cols = [
-        c
-        for c in train.columns
-        if c not in (TARGET, ID_COL, "deathdate")
-    ]
-    # pandas 3.x infers a dedicated "str" dtype for text columns (not
-    # "object"), so numeric/categorical must be split via is_numeric_dtype
-    # rather than a dtype == "object" check.
-    numeric_features = [
-        c
-        for c in feature_cols
-        if is_numeric_dtype(train[c]) and c != GROUP_COL
-    ]
-    categorical_features = [
-        c
-        for c in feature_cols
-        if c not in numeric_features and c != GROUP_COL
-    ]
+    categorical_features, numeric_features = select_feature_columns(
+        train, exclude=NON_FEATURE_COLS + DROPPED_FEATURES
+    )
 
     X = train[categorical_features + numeric_features]
     y = train[TARGET]

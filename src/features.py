@@ -6,6 +6,7 @@ and README.md Progress log for validation results).
 """
 
 import pandas as pd
+from pandas.api.types import is_numeric_dtype
 
 from src.config import DATE_COL
 
@@ -20,3 +21,20 @@ def add_date_features(df: pd.DataFrame) -> pd.DataFrame:
     out[DATE_COL] = pd.to_datetime(out[DATE_COL], errors="coerce")
     out["day_of_year"] = out[DATE_COL].dt.dayofyear
     return out
+
+
+def select_feature_columns(
+    df: pd.DataFrame, exclude: list[str]
+) -> tuple[list[str], list[str]]:
+    """Split df's columns into (categorical, numeric) feature lists.
+
+    Every column in `exclude` is left out of both lists (see
+    `config.NON_FEATURE_COLS` and `config.DROPPED_FEATURES`). Categorical
+    vs. numeric is determined via `is_numeric_dtype` rather than a
+    `dtype == "object"` check, since pandas 3.x infers a dedicated "str"
+    dtype for text columns, not "object".
+    """
+    candidate_cols = [c for c in df.columns if c not in exclude]
+    numeric = [c for c in candidate_cols if is_numeric_dtype(df[c])]
+    categorical = [c for c in candidate_cols if c not in numeric]
+    return categorical, numeric

@@ -171,6 +171,18 @@ Run tests:
   the district-parsing experiment stays in
   `notebooks/02_location_handling_validation.ipynb`, available for
   reuse, but not wired into `src/`.
+- **2026-08-23** — User confirmed adopting B (also matches the Zindi
+  starter notebook's own baseline, which drops the same two columns).
+  Graduated into `src/`: `config.py` gained `NON_FEATURE_COLS` and
+  `DROPPED_FEATURES = ["latitude", "longitude"]` (with the rationale and
+  citation above inline as a comment); the ad-hoc numeric/categorical
+  split that used to live inline in `src/train.py` was extracted into
+  `src/features.py::select_feature_columns` (now unit-tested — 3 new
+  tests: dtype split + exclusion, excluding every column, and an
+  exclude value absent from the dataframe). `python -m src.train`
+  reproduces the notebook's numbers exactly: F1=0.762, AUC=0.742, Final
+  Score=**0.754** — this is now the default baseline any future change
+  must beat.
 
 ## Next steps
 
@@ -190,16 +202,11 @@ Run tests:
       would also capture age×climate interactions without hand-crafting
       them, worth comparing against the manual-interaction approach
       above.
-- [ ] **Awaiting user confirmation**: validated in
-      `notebooks/02_location_handling_validation.ipynb`
-      (2026-08-23) that dropping `latitude`/`longitude`/`location`
-      entirely wins clearly (+0.019 Final Score) over keeping raw
-      lat/long, and beats a coarse `district` feature too — but the gain
-      is concentrated in 1 of 5 CV folds (see Progress log caveat).
-      Recommendation is to adopt it and graduate `drop lat/long` into
-      `src/train.py`'s default feature list (no new `src/features.py`
-      function needed, it's a subtraction) once the user has reviewed
-      the caveat.
+- [x] `location`/`latitude`/`longitude` handling — resolved 2026-08-23.
+      User confirmed adopting variant B (drop `latitude`/`longitude`
+      entirely; `location` was already excluded as the CV group). Now
+      the default in `src/train.py` via `config.DROPPED_FEATURES`. New
+      baseline: Final Score 0.754 (up from 0.735).
 - [ ] Drop `hot_days_30d` (constant column, zero variance, confirmed via
       EDA) — low-risk cleanup, still needs a unit test on the drop logic
       before wiring into `src/features.py` or `src/data.py`.

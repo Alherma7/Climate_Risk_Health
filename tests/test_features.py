@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from src.features import add_date_features
+from src.features import add_date_features, select_feature_columns
 
 
 def test_add_date_features_known_day_of_year():
@@ -28,3 +28,42 @@ def test_add_date_features_does_not_mutate_input():
 
     assert "day_of_year" not in df.columns
     assert df["deathdate"].iloc[0] == "2007-01-01"
+
+
+def test_select_feature_columns_splits_by_dtype_and_excludes():
+    df = pd.DataFrame(
+        {
+            "id": [1, 2],
+            "target": [0, 1],
+            "age": [10.0, 20.0],
+            "zone": ["Rural", "Peri_urban"],
+            "latitude": [0.5, 0.6],
+        }
+    )
+
+    categorical, numeric = select_feature_columns(
+        df, exclude=["id", "target", "latitude"]
+    )
+
+    assert categorical == ["zone"]
+    assert numeric == ["age"]
+
+
+def test_select_feature_columns_excludes_everything_listed():
+    df = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})
+
+    categorical, numeric = select_feature_columns(df, exclude=["a", "b"])
+
+    assert categorical == []
+    assert numeric == []
+
+
+def test_select_feature_columns_handles_exclude_not_in_df():
+    df = pd.DataFrame({"age": [10.0, 20.0]})
+
+    categorical, numeric = select_feature_columns(
+        df, exclude=["not_a_real_column"]
+    )
+
+    assert categorical == []
+    assert numeric == ["age"]

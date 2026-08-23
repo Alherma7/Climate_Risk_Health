@@ -24,6 +24,21 @@ GROUP_COL = "location"
 SUBMISSION_LABEL_COL = "TargetF1"
 SUBMISSION_PROBA_COL = "TargetRAUC"
 
+# Columns that are never model features: identifiers, the target, the
+# raw date string (day_of_year is derived from it instead), and the
+# CV group column.
+NON_FEATURE_COLS = [ID_COL, TARGET, DATE_COL, GROUP_COL]
+
+# Features dropped from the default pipeline after validation.
+# latitude/longitude: dropping them beats keeping them raw under
+# GroupKFold-by-location (Final Score 0.754 vs. 0.735) and beats a
+# coarse "district" alternative too (see
+# notebooks/02_location_handling_validation.ipynb, 2026-08-23,
+# confirmed with the user). Also matches the Zindi starter notebook's
+# own baseline (notebooks/00_starter_reference.ipynb), which drops the
+# same two columns.
+DROPPED_FEATURES = ["latitude", "longitude"]
+
 RANDOM_STATE = 42
 CV_FOLDS = 5
 
