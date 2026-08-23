@@ -183,25 +183,55 @@ Run tests:
   reproduces the notebook's numbers exactly: F1=0.762, AUC=0.742, Final
   Score=**0.754** — this is now the default baseline any future change
   must beat.
+- **2026-08-23** — Validated gradient-boosted tree baselines
+  (`notebooks/03_gradient_boosting_baselines.ipynb`): LightGBM, XGBoost,
+  CatBoost, all with library-default-ish hyperparameters (not tuned —
+  tuning comes after model work per step 8), native categorical support
+  (no one-hot encoding), same feature set and `GroupKFold`-by-`location`
+  harness as the LR baseline, recomputed in the same run.
+
+  | model | F1 | AUC | Final Score | vs. LR baseline |
+  |---|---|---|---|---|
+  | LR baseline (current) | 0.762 | 0.742 | 0.754 | — |
+  | **XGBoost** | **0.789** | **0.786** | **0.788** | **+0.034, WIN** |
+  | LightGBM | 0.790 | 0.783 | 0.787 | +0.033, WIN |
+  | CatBoost | 0.782 | 0.788 | 0.784 | +0.030, WIN |
+
+  All three beat the LR baseline clearly on both F1 and AUC, and —
+  unlike the location-handling experiment — **the win is robust across
+  every one of the 5 folds**, not concentrated in one. The largest jump
+  is in fold 2, precisely the fold where LR generalized worst (0.673),
+  consistent with the EDA hypothesis that age×climate interactions
+  matter: trees capture those automatically, a linear model without
+  explicit interaction terms cannot. Feature importance (XGBoost)
+  confirms `age` dominates by a wide margin (0.207, next closest ~0.05),
+  matching the EDA's single-feature AUC ranking — a domain-sensible
+  qualitative check, not just a good number. XGBoost and LightGBM are
+  effectively tied (delta 0.0007, inside fold-to-fold noise); CatBoost
+  trails both by a small but consistent margin. **Not yet wired into
+  `src/`** — which model (if any) to graduate is flagged for the user,
+  same as the location-handling decision, though with much stronger,
+  more uniform evidence this time.
 
 ## Next steps
 
 - [x] Full EDA notebook (`notebooks/01_eda_signal_ranking.ipynb`) —
       done 2026-08-23, findings above.
-- [ ] **Priority, per EDA**: engineer and validate age×climate
-      interaction features (e.g. age band × rain/temperature window
-      features) — age alone (AUC 0.734) vastly outranks any raw climate
-      feature (≤0.538), so interactions are the most promising untested
-      direction, not more climate windows on their own.
+- [x] Try gradient-boosted tree baselines (LightGBM / XGBoost /
+      CatBoost) — done 2026-08-23, all three win clearly and robustly
+      (see Progress log). **Awaiting user confirmation** on which model
+      (if any) to graduate into `src/model.py` — XGBoost and LightGBM
+      are effectively tied.
+- [ ] Age×climate interaction features are now lower priority than
+      before: the gradient-boosted models already capture them
+      automatically (largest per-fold gain is in the fold where the
+      linear model struggled most), so hand-crafted interaction terms
+      would mainly matter if a linear model stays in play. Revisit only
+      if sticking with logistic regression for some reason (e.g.
+      interpretability).
 - [ ] Validate the starter notebook's extra engineered features
-      (`temperature_range`, `is_rainy_day_current`) against the
-      GroupKFold baseline before wiring them into `src/features.py`.
-- [ ] Try gradient-boosted tree baselines (LightGBM / XGBoost / CatBoost)
-      as a validated experiment against the logistic regression baseline
-      (source: Hands-On ML Ch. 7, Building ML Systems Ch. 8) — trees
-      would also capture age×climate interactions without hand-crafting
-      them, worth comparing against the manual-interaction approach
-      above.
+      (`temperature_range`, `is_rainy_day_current`) against the current
+      best model before wiring them into `src/features.py`.
 - [x] `location`/`latitude`/`longitude` handling — resolved 2026-08-23.
       User confirmed adopting variant B (drop `latitude`/`longitude`
       entirely; `location` was already excluded as the CV group). Now

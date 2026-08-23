@@ -12,3 +12,4 @@ models/*.joblib
 outputs/*.csv
 !outputs/.gitkeep
 .pytest_cache/
+catboost_info/

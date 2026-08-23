@@ -72,6 +72,25 @@ live in `C:\Users\alher\Desktop\Libros`.
   locations, so a plain `StratifiedKFold` would leak location-level
   signal between folds.
 
+- **LightGBM docs — "Categorical Feature Support"**
+  (https://lightgbm.readthedocs.io/en/latest/Advanced-Topics.html#categorical-feature-support)
+  Why: no local book covers LightGBM specifically (Hands-On ML Ch. 7 and
+  Building ML Systems Ch. 8 cover gradient boosting generically /
+  XGBoost by name only); source of record for
+  `build_lightgbm_baseline`'s use of pandas `category`-dtype columns
+  instead of one-hot encoding (`notebooks/03_gradient_boosting_baselines.ipynb`).
+
+- **XGBoost docs — "Categorical Data"**
+  (https://xgboost.readthedocs.io/en/stable/tutorials/categorical.html)
+  Why: source of record for `build_xgboost_baseline`'s
+  `enable_categorical=True` usage; general boosting rationale still
+  backed by Building ML Systems Ch. 8 ("Boosting Methods — XGBoost").
+
+- **CatBoost docs — "Categorical features"**
+  (https://catboost.ai/docs/en/concepts/algorithm-main-stages_cat-to-numberic)
+  Why: no local book covers CatBoost; source of record for
+  `build_catboost_baseline`'s `cat_features` usage.
+
 ## Comparable projects
 
 - *(none logged yet — add here once a public Zindi/Kaggle solution for a
