@@ -1,0 +1,78 @@
+# Resources
+
+Every technique used in `src/` must be listed here with a one-line
+rationale connecting it to a specific function or decision in this
+repo, per the project's `structuring-ml-projects` workflow. Local books
+live in `C:\Users\alher\Desktop\Libros`.
+
+## Local books
+
+- **Bishop, *Pattern Recognition and Machine Learning* (2006)**,
+  Ch. 4 "Probabilistic Generative & Discriminative Models" (logistic
+  regression, IRLS)
+  Why: theoretical grounding for `src/model.py::build_logistic_regression_baseline`,
+  the reference model every other technique must beat (per the
+  notebook-graduation gate).
+
+- **Géron, *Hands-On Machine Learning with Scikit-Learn and TensorFlow***,
+  Ch. 3 "Classification" (confusion matrix, precision/recall, ROC) and
+  Ch. 7 "Ensemble Learning and Random Forests" (Bagging, Random Forests,
+  Boosting: AdaBoost, Gradient Boosting)
+  Why: source for the F1/ROC-AUC metric pair used in
+  `src/evaluate.py::combined_score`, and the planned next step of trying
+  gradient-boosted tree baselines (LightGBM/XGBoost/CatBoost) as a
+  validated experiment against the logistic regression baseline.
+
+- **Richert & Coelho, *Building Machine Learning Systems with Python***,
+  Ch. 2 "Classifying with Real-world Examples" (cross-validation) and
+  Ch. 8 "Ensemble Methods" (Boosting via XGBoost, Stacking)
+  Why: cross-validation rationale that generalizes to the project's
+  `GroupKFold` choice in `src/evaluate.py::cross_validate_grouped`
+  (holding out an entire group, here `location`, is this book's
+  cross-validation principle applied to grouped/non-i.i.d. data); XGBoost
+  chapter backs the same planned gradient-boosting experiment as above.
+
+- **Forte, *Real-World Machine Learning***, Ch. 4 "Model Evaluation and
+  Optimization" (overfitting, cross-validation, ROC, grid search) and
+  Ch. 5–6 "Feature Engineering" / "Example: NYC Taxi Data" (categorical
+  and date-time feature engineering)
+  Why: direct precedent for engineering date/categorical features from a
+  geolocated, timestamped dataset (`deathdate`, `zone`, `gender`,
+  `location`) in `src/features.py`, structurally the closest comparable
+  project to this one's raw schema.
+
+- **Zhang et al., *Dive into Deep Learning***, Ch. 19 "Hyperparameter
+  Optimization" (Random Search vs. Grid Search, Multi-Fidelity methods)
+  Why: backs the project rule (`structuring-ml-projects` step 8) of
+  preferring random search over grid search for multi-dimensional
+  hyperparameter tuning, once feature/model work is validated first.
+
+- **Hearty, *Advanced Machine Learning with Python***, Ch. 7 "Feature
+  Engineering Part II" (rescaling, derived variables, feature selection)
+  Why: reference for candidate derived-feature techniques (e.g. rescaling
+  climate variables, feature selection before tuning) to evaluate against
+  the baseline once EDA is complete.
+
+## Papers
+
+- **Bergstra & Bengio, "Random Search for Hyper-Parameter Optimization"
+  (JMLR 2012)**
+  Why: primary source (also cited by Dive into Deep Learning Ch. 19,
+  above) for preferring random search over grid search when tuning more
+  than one hyperparameter at once.
+
+## Official library docs
+
+- **scikit-learn: `sklearn.model_selection.GroupKFold`**
+  (https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GroupKFold.html)
+  Why: no local book covers grouped/spatial cross-validation directly, so
+  this is the source of record for `cross_validate_grouped`'s use of
+  `GroupKFold` grouped by `location` — confirmed with the user
+  (2026-08-23) after EDA showed train and test share only 1 of 39/11
+  locations, so a plain `StratifiedKFold` would leak location-level
+  signal between folds.
+
+## Comparable projects
+
+- *(none logged yet — add here once a public Zindi/Kaggle solution for a
+  comparable mortality/climate risk problem is reviewed)*

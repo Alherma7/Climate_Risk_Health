@@ -1,0 +1,71 @@
+"""This project's evaluation metric and cross-validation harness.
+
+Official metric (Zindi Climate & Health Risk Prediction Challenge, see
+docs/competition_rules.txt): Final Score = 0.60 * F1 + 0.40 * ROC-AUC.
+"""
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import f1_score, roc_auc_score
+from sklearn.model_selection import GroupKFold
+
+from src.config import (
+    CV_FOLDS,
+    GROUP_COL,
+    METRIC_WEIGHT_AUC,
+    METRIC_WEIGHT_F1,
+    RANDOM_STATE,
+)
+
+
+def combined_score(y_true, y_pred_label, y_pred_proba) -> dict:
+    """Compute F1, ROC-AUC, and the official blended competition score.
+
+    Returns a dict with keys "f1", "auc", "final_score" so callers can
+    check every metric component individually (needed by the project's
+    gate: a change must not regress any component).
+    """
+    f1 = f1_score(y_true, y_pred_label)
+    auc = roc_auc_score(y_true, y_pred_proba)
+    final_score = METRIC_WEIGHT_F1 * f1 + METRIC_WEIGHT_AUC * auc
+    return {"f1": f1, "auc": auc, "final_score": final_score}
+
+
+def cross_validate_grouped(
+    build_pipeline,
+    X: pd.DataFrame,
+    y: pd.Series,
+    groups: pd.Series,
+    n_splits: int = CV_FOLDS,
+) -> pd.DataFrame:
+    """Group K-Fold cross-validation, grouped by `GROUP_COL` (location).
+
+    Train and test share only 1 of 39/11 unique locations (see EDA in
+    notebooks/01_eda), so a plain StratifiedKFold would leak location-level
+    signal between train and validation folds and overestimate the score
+    relative to the true (spatially disjoint) test set. GroupKFold ensures
+    no location appears in both the training and validation split of a
+    fold. Confirmed with the user as the default CV strategy for this
+    project (2026-08-23).
+
+    `build_pipeline` is a zero-argument callable returning an unfitted
+    sklearn-compatible pipeline (see src/model.py), so each fold trains a
+    fresh, independent model.
+    """
+    gkf = GroupKFold(n_splits=n_splits)
+    rows = []
+    for fold, (train_idx, val_idx) in enumerate(
+        gkf.split(X, y, groups=groups)
+    ):
+        pipeline = build_pipeline()
+        pipeline.fit(X.iloc[train_idx], y.iloc[train_idx])
+
+        y_val = y.iloc[val_idx]
+        proba = pipeline.predict_proba(X.iloc[val_idx])[:, 1]
+        label = (proba >= 0.5).astype(int)
+
+        scores = combined_score(y_val, label, proba)
+        scores["fold"] = fold
+        rows.append(scores)
+
+    return pd.DataFrame(rows)
