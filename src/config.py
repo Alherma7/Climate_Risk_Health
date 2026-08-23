@@ -42,6 +42,25 @@ DROPPED_FEATURES = ["latitude", "longitude"]
 RANDOM_STATE = 42
 CV_FOLDS = 5
 
+# XGBoost baseline hyperparameters: library-default-ish starting point,
+# not yet tuned (tuning happens after model work is validated, per
+# structuring-ml-projects step 8). Validated as the default model in
+# notebooks/03_gradient_boosting_baselines.ipynb (2026-08-23): beats the
+# logistic regression baseline on both F1 and AUC, robustly across every
+# CV fold (Final Score 0.788 vs. 0.754), narrowly ahead of LightGBM
+# (0.787, within noise) and CatBoost (0.784). User confirmed adopting
+# XGBoost as the new default (2026-08-23).
+XGBOOST_PARAMS = {
+    "n_estimators": 300,
+    "learning_rate": 0.05,
+    "max_depth": 6,
+    "objective": "binary:logistic",
+    "eval_metric": "logloss",
+    "enable_categorical": True,
+    "tree_method": "hist",
+    "random_state": RANDOM_STATE,
+}
+
 # Official competition metric: Final Score = 0.60 * F1 + 0.40 * ROC-AUC
 # (see docs/competition_rules.txt and notebooks/00_starter_reference.ipynb).
 METRIC_WEIGHT_F1 = 0.60

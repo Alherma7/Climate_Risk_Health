@@ -17,8 +17,12 @@ from src.config import (
 )
 from src.data import load_raw_data, save_output
 from src.evaluate import cross_validate_grouped
-from src.features import add_date_features, select_feature_columns
-from src.model import build_logistic_regression_baseline, predict
+from src.features import (
+    add_date_features,
+    cast_categorical_dtype,
+    select_feature_columns,
+)
+from src.model import build_xgboost_baseline, predict
 
 
 def main() -> None:
@@ -29,15 +33,18 @@ def main() -> None:
     categorical_features, numeric_features = select_feature_columns(
         train, exclude=NON_FEATURE_COLS + DROPPED_FEATURES
     )
+    train = cast_categorical_dtype(train, categorical_features)
+    test = cast_categorical_dtype(test, categorical_features)
 
     X = train[categorical_features + numeric_features]
     y = train[TARGET]
     groups = train[GROUP_COL]
 
+    neg, pos = y.value_counts().sort_index()
+    scale_pos_weight = neg / pos
+
     cv_scores = cross_validate_grouped(
-        lambda: build_logistic_regression_baseline(
-            categorical_features, numeric_features
-        ),
+        lambda: build_xgboost_baseline(scale_pos_weight),
         X,
         y,
         groups,
@@ -45,12 +52,10 @@ def main() -> None:
     print(cv_scores)
     print(cv_scores.mean(numeric_only=True))
 
-    pipeline = build_logistic_regression_baseline(
-        categorical_features, numeric_features
-    )
-    pipeline.fit(X, y)
+    model = build_xgboost_baseline(scale_pos_weight)
+    model.fit(X, y)
     X_test = test[categorical_features + numeric_features]
-    label, proba = predict(pipeline, X_test)
+    label, proba = predict(model, X_test)
 
     submission = pd.DataFrame(
         {

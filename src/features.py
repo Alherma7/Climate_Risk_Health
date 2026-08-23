@@ -38,3 +38,19 @@ def select_feature_columns(
     numeric = [c for c in candidate_cols if is_numeric_dtype(df[c])]
     categorical = [c for c in candidate_cols if c not in numeric]
     return categorical, numeric
+
+
+def cast_categorical_dtype(
+    df: pd.DataFrame, categorical_features: list[str]
+) -> pd.DataFrame:
+    """Cast `categorical_features` columns to pandas `category` dtype.
+
+    Required by `src/model.py::build_xgboost_baseline` (and LightGBM,
+    validated but not adopted): both use `category`-dtype columns as
+    native categorical features instead of one-hot encoding. Returns a
+    copy; does not mutate the input.
+    """
+    out = df.copy()
+    for col in categorical_features:
+        out[col] = out[col].astype("category")
+    return out

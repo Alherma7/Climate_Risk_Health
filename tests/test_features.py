@@ -2,7 +2,11 @@
 
 import pandas as pd
 
-from src.features import add_date_features, select_feature_columns
+from src.features import (
+    add_date_features,
+    cast_categorical_dtype,
+    select_feature_columns,
+)
 
 
 def test_add_date_features_known_day_of_year():
@@ -67,3 +71,28 @@ def test_select_feature_columns_handles_exclude_not_in_df():
 
     assert categorical == []
     assert numeric == ["age"]
+
+
+def test_cast_categorical_dtype_casts_only_listed_columns():
+    df = pd.DataFrame({"zone": ["Rural", "Peri_urban"], "age": [10.0, 20.0]})
+
+    out = cast_categorical_dtype(df, ["zone"])
+
+    assert isinstance(out["zone"].dtype, pd.CategoricalDtype)
+    assert not isinstance(out["age"].dtype, pd.CategoricalDtype)
+
+
+def test_cast_categorical_dtype_does_not_mutate_input():
+    df = pd.DataFrame({"zone": ["Rural", "Peri_urban"]})
+
+    cast_categorical_dtype(df, ["zone"])
+
+    assert not isinstance(df["zone"].dtype, pd.CategoricalDtype)
+
+
+def test_cast_categorical_dtype_empty_list_is_noop():
+    df = pd.DataFrame({"zone": ["Rural", "Peri_urban"]})
+
+    out = cast_categorical_dtype(df, [])
+
+    assert not isinstance(out["zone"].dtype, pd.CategoricalDtype)

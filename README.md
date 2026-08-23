@@ -208,10 +208,19 @@ Run tests:
   matching the EDA's single-feature AUC ranking — a domain-sensible
   qualitative check, not just a good number. XGBoost and LightGBM are
   effectively tied (delta 0.0007, inside fold-to-fold noise); CatBoost
-  trails both by a small but consistent margin. **Not yet wired into
-  `src/`** — which model (if any) to graduate is flagged for the user,
-  same as the location-handling decision, though with much stronger,
-  more uniform evidence this time.
+  trails both by a small but consistent margin.
+- **2026-08-23** — User confirmed adopting XGBoost. Graduated into
+  `src/`: `config.py` gained `XGBOOST_PARAMS` (hyperparameters +
+  validation result cited inline); `features.py` gained
+  `cast_categorical_dtype` (3 new unit tests: casts only the listed
+  columns, doesn't mutate the input, empty-list no-op); `model.py`
+  gained `build_xgboost_baseline` (`build_logistic_regression_baseline`
+  kept for reference, no longer the default); `predict()`'s type hint
+  loosened from `Pipeline` to any fitted estimator with
+  `predict_proba`, since XGBoost is used bare (no preprocessing
+  `Pipeline` needed — no missing values, trees don't need scaling).
+  `python -m src.train` reproduces the notebook's numbers exactly:
+  F1=0.789, AUC=0.786, Final Score=**0.788** — new default baseline.
 
 ## Next steps
 
@@ -219,9 +228,9 @@ Run tests:
       done 2026-08-23, findings above.
 - [x] Try gradient-boosted tree baselines (LightGBM / XGBoost /
       CatBoost) — done 2026-08-23, all three win clearly and robustly
-      (see Progress log). **Awaiting user confirmation** on which model
-      (if any) to graduate into `src/model.py` — XGBoost and LightGBM
-      are effectively tied.
+      (see Progress log). User confirmed XGBoost; graduated into
+      `src/model.py::build_xgboost_baseline`, new default baseline
+      (Final Score 0.788, up from 0.754).
 - [ ] Age×climate interaction features are now lower priority than
       before: the gradient-boosted models already capture them
       automatically (largest per-fold gain is in the fold where the
