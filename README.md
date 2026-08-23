@@ -266,6 +266,33 @@ Run tests:
   improvement. A narrower follow-up search around low `learning_rate` +
   higher `n_estimators` is a reasonable next attempt if tuning is
   revisited, not done in this round.
+- **2026-08-23** — Round 2: narrowed random search
+  (`notebooks/06_hyperparameter_tuning_round2.ipynb`), informed by round
+  1's stability check — only `learning_rate` and `reg_alpha` free
+  (loguniform, narrowed toward round 1's cluster), `n_estimators` raised
+  to 400–1500 to compensate for lower learning rates needing more
+  rounds, everything else fixed at XGBoost defaults (round 1 found no
+  signal there). 50 trials, 250 fits.
+
+  **No win, again**: best trial F1=0.7910 (+0.0017), AUC=0.7861
+  (-0.0002), Final=0.7891 (+0.0009) — AUC regresses by a hair, fails the
+  same gate. The margin is much smaller than round 1's, well inside the
+  ~0.02–0.03 fold-to-fold noise seen throughout this project. Stability
+  check: only `learning_rate` still clusters (std ratio 0.37); even
+  `reg_alpha`, which looked promising in round 1, doesn't replicate once
+  `learning_rate` is controlled for — it was likely a secondary
+  correlate, not an independent lever.
+
+  **Tuning stopped here.** Two rounds (90 trials, 450 fits total)
+  converge on the same conclusion: `config.XGBOOST_PARAMS` (untuned) is
+  already close to optimal for this feature set — remaining gains are
+  smaller than CV noise, so continuing to search this space is not a
+  good use of time. Better next levers if more score is wanted:
+  feature engineering with a specific hypothesis (not blind search), or
+  ensembling XGBoost with the already-validated LightGBM (0.787) and
+  CatBoost (0.784) models — independently trained models scoring close
+  together are a more plausible source of real improvement than
+  squeezing XGBoost's own hyperparameters further.
 
 ## Next steps
 
@@ -302,13 +329,18 @@ Run tests:
       — done: XGBoost uses `scale_pos_weight` (neg/pos ratio, see
       `src/train.py`), the tree-model equivalent.
 - [x] Hyperparameter tuning for XGBoost via random search — done
-      2026-08-23 (`notebooks/05_hyperparameter_tuning.ipynb`, 40
-      trials), no win found (see Progress log). `config.XGBOOST_PARAMS`
-      stays untuned/unchanged. Optional follow-up if revisited: a
-      narrower search around low `learning_rate` (~0.01-0.03) with
-      higher `n_estimators`, since that was the one dimension showing
-      real clustering among the top trials.
-- [ ] First leaderboard submission to sanity-check local CV (0.788)
-      against the public score — worth doing before or alongside
-      tuning, to catch any train/test discrepancy the local CV might
-      be missing.
+      2026-08-23, two rounds (`notebooks/05_hyperparameter_tuning.ipynb`,
+      40 trials; `notebooks/06_hyperparameter_tuning_round2.ipynb`, 50
+      trials narrowed to the signal round 1 found). Neither round found
+      a robust win — remaining gains are smaller than CV fold-to-fold
+      noise. **Stopped**: `config.XGBOOST_PARAMS` stays untuned. Not
+      worth a third round on this same model/feature set.
+- [ ] **Next options for more score** (pick one): (a) ensemble/stack
+      XGBoost + LightGBM + CatBoost — three independently-trained
+      models already validated close together (0.788 / 0.787 / 0.784 in
+      `notebooks/03_gradient_boosting_baselines.ipynb`) are a more
+      promising lever than further tuning; (b) feature engineering with
+      a specific new hypothesis, not blind search; (c) first leaderboard
+      submission to sanity-check local CV (0.788) against the public
+      score, to catch any train/test discrepancy the local CV might be
+      missing.
