@@ -86,6 +86,14 @@ live in `C:\Users\alher\Desktop\Libros`.
   `enable_categorical=True` usage; general boosting rationale still
   backed by Building ML Systems Ch. 8 ("Boosting Methods — XGBoost").
 
+- **XGBoost docs — "Notes on Parameter Tuning"**
+  (https://xgboost.readthedocs.io/en/stable/tutorials/param_tuning.html)
+  Why: source for the hyperparameter search-space ranges (`max_depth`,
+  `min_child_weight`, `subsample`, `colsample_bytree`, `gamma`,
+  `reg_alpha`, `reg_lambda`) used in
+  `notebooks/05_hyperparameter_tuning.ipynb`'s random search — no local
+  book covers XGBoost-specific tuning ranges.
+
 - **CatBoost docs — "Categorical features"**
   (https://catboost.ai/docs/en/concepts/algorithm-main-stages_cat-to-numberic)
   Why: no local book covers CatBoost; source of record for

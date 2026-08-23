@@ -13,3 +13,4 @@ outputs/*.csv
 !outputs/.gitkeep
 .pytest_cache/
 catboost_info/
+.claude/

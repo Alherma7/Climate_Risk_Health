@@ -241,6 +241,31 @@ Run tests:
   - Combined variant correctly skipped (neither individual candidate
     won). Net effect: `hot_days_30d` removed, nothing else changes.
     XGBoost, Final Score 0.788, remains the default.
+- **2026-08-23** — XGBoost hyperparameter tuning via random search
+  (`notebooks/05_hyperparameter_tuning.ipynb`): 40 configurations
+  sampled over a 9-dimensional space (source: XGBoost docs "Notes on
+  Parameter Tuning"), each evaluated with the full 5-fold `GroupKFold`
+  harness (200 fits total), random search preferred over grid search
+  per step 8 (Bergstra & Bengio, JMLR 2012). Baseline
+  (`config.XGBOOST_PARAMS`, untuned) recomputed in this run: F1=0.7893,
+  AUC=0.7863, Final=0.7881.
+
+  **No win**: the best trial improves Final Score (+0.0037) and AUC
+  (+0.0111), but F1 regresses slightly (-0.0013) — fails the gate's hard
+  rule (no regression on any component, however small). Logged as a
+  negative result; `config.XGBOOST_PARAMS` unchanged.
+
+  Stability check on the top 10 trials: `learning_rate` and `reg_alpha`
+  show real clustering (top10-std/full-range-std = 0.34 and 0.09 — top
+  trials consistently prefer a low learning rate, ~0.01–0.03, and low L1
+  regularization), but every other hyperparameter is scattered across
+  its full range in the top 10 (ratios 0.85–1.16) — no consistent
+  preference found for those. So even the near-win looks only partly
+  trustworthy, not just gated out on a technicality. **Conclusion**: the
+  untuned defaults were already solid; this round didn't find a robust
+  improvement. A narrower follow-up search around low `learning_rate` +
+  higher `n_estimators` is a reasonable next attempt if tuning is
+  revisited, not done in this round.
 
 ## Next steps
 
@@ -276,12 +301,13 @@ Run tests:
 - [x] Investigate class balance handling beyond `class_weight="balanced"`
       — done: XGBoost uses `scale_pos_weight` (neg/pos ratio, see
       `src/train.py`), the tree-model equivalent.
-- [ ] **Next**: hyperparameter tuning for XGBoost via random search,
-      reusing the `GroupKFold` harness (source: Dive into Deep Learning
-      Ch. 19; Bergstra & Bengio, JMLR 2012) — feature/model work is now
-      validated (per step 8 of the project's workflow, this is the
-      right time to start tuning). Current defaults
-      (`config.XGBOOST_PARAMS`) are library-default-ish and untuned.
+- [x] Hyperparameter tuning for XGBoost via random search — done
+      2026-08-23 (`notebooks/05_hyperparameter_tuning.ipynb`, 40
+      trials), no win found (see Progress log). `config.XGBOOST_PARAMS`
+      stays untuned/unchanged. Optional follow-up if revisited: a
+      narrower search around low `learning_rate` (~0.01-0.03) with
+      higher `n_estimators`, since that was the one dimension showing
+      real clustering among the top trials.
 - [ ] First leaderboard submission to sanity-check local CV (0.788)
       against the public score — worth doing before or alongside
       tuning, to catch any train/test discrepancy the local CV might
