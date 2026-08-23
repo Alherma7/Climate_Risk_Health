@@ -131,6 +131,46 @@ Run tests:
     (observed 0.32–0.84), `elevation` (1088–1660 m) and `slope`
     (0.01–5.57°) are plausible for the Iganga/Uganda region — no data
     quality issue found in the literal range checks.
+- **2026-08-23** — Validated 4 location-handling variants
+  (`notebooks/02_location_handling_validation.ipynb`) to answer the
+  human-review question flagged above: keep `latitude`/`longitude` raw
+  (current baseline), drop them entirely, replace with a coarse
+  `district` parsed from `location`'s free text, or both. Model held
+  constant (logistic regression), only the feature set varied, all under
+  the same `GroupKFold`-by-`location` harness, baseline recomputed in
+  the same run (0.7350, matching the earlier recorded number).
+
+  | variant | F1 | AUC | Final Score | vs. baseline |
+  |---|---|---|---|---|
+  | A — raw lat/long (current) | 0.744 | 0.721 | 0.735 | — |
+  | **B — drop lat/long entirely** | **0.762** | **0.742** | **0.754** | **+0.019, WIN** |
+  | C — district instead of lat/long | 0.761 | 0.739 | 0.752 | +0.017, WIN |
+  | D — district + lat/long | 0.744 | 0.722 | 0.735 | -0.0002, no win |
+
+  **B (drop `latitude`/`longitude`/`location` entirely) wins clearly**
+  on both metric components, and is simpler than C — the parsed
+  `district` feature (validated qualitatively: it correctly recovers
+  real Uganda district names like Iganga, Mayuge, Bugweri, Kikuube,
+  Mitooma, Sembabule, Kalangala, Entebbe City / Mbale City from the raw
+  text) doesn't add anything beyond what dropping lat/long alone
+  achieves, and combining both (D) cancels the gain — confirming raw
+  lat/long, not a lack of geography, was the problem.
+
+  **Caveat surfaced for the human decision**: the gain is not evenly
+  spread across folds. Folds 0-3 are within noise of baseline; nearly
+  the entire +0.019 average gain comes from fold 4 alone (A: 0.678 vs.
+  B: 0.770). Fold 4's held-out group includes `Kikuube`, whose
+  coordinates are apparently far enough from that fold's training
+  distribution that raw lat/long makes the linear model extrapolate
+  badly — mechanistically consistent with the spatial-generalization
+  concern that motivated this investigation, but measured from 1 of 5
+  folds, a small sample. **Recommendation: adopt B**, pending user
+  confirmation given that caveat (see Next steps).
+- **2026-08-23** — `D_district_plus_latlong` logged as a negative
+  result: no improvement over baseline (Final Score -0.0002); code from
+  the district-parsing experiment stays in
+  `notebooks/02_location_handling_validation.ipynb`, available for
+  reuse, but not wired into `src/`.
 
 ## Next steps
 
@@ -150,12 +190,16 @@ Run tests:
       would also capture age×climate interactions without hand-crafting
       them, worth comparing against the manual-interaction approach
       above.
-- [ ] Decide how to handle `location` / `latitude` / `longitude` at
-      inference time, given train/test locations are almost entirely
-      disjoint (drop, geo-cluster into coarser regions, or
-      distance-to-nearest-train-location features) — needs human review,
-      since this is a modeling judgment call with no single "correct"
-      source.
+- [ ] **Awaiting user confirmation**: validated in
+      `notebooks/02_location_handling_validation.ipynb`
+      (2026-08-23) that dropping `latitude`/`longitude`/`location`
+      entirely wins clearly (+0.019 Final Score) over keeping raw
+      lat/long, and beats a coarse `district` feature too — but the gain
+      is concentrated in 1 of 5 CV folds (see Progress log caveat).
+      Recommendation is to adopt it and graduate `drop lat/long` into
+      `src/train.py`'s default feature list (no new `src/features.py`
+      function needed, it's a subtraction) once the user has reviewed
+      the caveat.
 - [ ] Drop `hot_days_30d` (constant column, zero variance, confirmed via
       EDA) — low-risk cleanup, still needs a unit test on the drop logic
       before wiring into `src/features.py` or `src/data.py`.
