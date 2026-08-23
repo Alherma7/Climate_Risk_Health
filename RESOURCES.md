@@ -21,7 +21,10 @@ live in `C:\Users\alher\Desktop\Libros`.
   Why: source for the F1/ROC-AUC metric pair used in
   `src/evaluate.py::combined_score`, and the planned next step of trying
   gradient-boosted tree baselines (LightGBM/XGBoost/CatBoost) as a
-  validated experiment against the logistic regression baseline.
+  validated experiment against the logistic regression baseline. The
+  Ensemble Learning chapter's voting-classifier concept also backs the
+  equal-weight probability averaging tested in
+  `notebooks/07_ensemble.ipynb`.
 
 - **Richert & Coelho, *Building Machine Learning Systems with Python***,
   Ch. 2 "Classifying with Real-world Examples" (cross-validation) and
@@ -30,7 +33,12 @@ live in `C:\Users\alher\Desktop\Libros`.
   `GroupKFold` choice in `src/evaluate.py::cross_validate_grouped`
   (holding out an entire group, here `location`, is this book's
   cross-validation principle applied to grouped/non-i.i.d. data); XGBoost
-  chapter backs the same planned gradient-boosting experiment as above.
+  chapter backs the same planned gradient-boosting experiment as above;
+  its Stacking Ensembles section is the direct precedent for combining
+  multiple independently-trained models in
+  `notebooks/07_ensemble.ipynb` (a simpler equal-weight average was used
+  instead of a trained stacking meta-model, to avoid the added leakage
+  risk of fitting blend weights without a nested CV).
 
 - **Forte, *Real-World Machine Learning***, Ch. 4 "Model Evaluation and
   Optimization" (overfitting, cross-validation, ROC, grid search) and

@@ -293,6 +293,29 @@ Run tests:
   CatBoost (0.784) models — independently trained models scoring close
   together are a more plausible source of real improvement than
   squeezing XGBoost's own hyperparameters further.
+- **2026-08-23** — Ensembling the three validated models
+  (`notebooks/07_ensemble.ipynb`): equal-weight averaging of
+  `predict_proba` (soft voting), every non-trivial combination of
+  XGBoost/LightGBM/CatBoost, same `GroupKFold`-by-`location` harness,
+  each fold fitting all three models once.
+
+  | variant | F1 | AUC | Final Score | vs. XGBoost alone |
+  |---|---|---|---|---|
+  | XGBoost alone (baseline) | 0.789 | 0.786 | 0.788 | — |
+  | XGBoost + LightGBM | 0.789 | 0.788 | 0.789 | +0.0006, no win |
+  | XGBoost + CatBoost | 0.786 | 0.793 | 0.789 | +0.0009, no win |
+  | LightGBM + CatBoost | 0.788 | 0.792 | 0.790 | +0.0015, no win |
+  | **All three, equal weight** | **0.789** | **0.793** | **0.791** | **+0.0026, WIN** |
+
+  Every 2-model pair improves AUC but trades away some F1 — same
+  regression-on-one-component pattern that sank every hyperparameter
+  tuning trial. Only the full 3-way average keeps F1 essentially flat
+  while clearly improving AUC, clearing the gate. Per-fold: 3 of 5 folds
+  improve (up to +0.0093), 2 regress negligibly (-0.0001, -0.0007) — a
+  modest, broad-based win, not concentrated in one fold. **Trade-off**:
+  adopting this means fitting and predicting with 3 models instead of
+  1 (~3x compute) for a real but small gain (+0.0026 Final Score) —
+  flagged for the user before graduating into `src/`.
 
 ## Next steps
 
