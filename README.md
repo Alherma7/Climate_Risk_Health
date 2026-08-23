@@ -316,6 +316,19 @@ Run tests:
   adopting this means fitting and predicting with 3 models instead of
   1 (~3x compute) for a real but small gain (+0.0026 Final Score) —
   flagged for the user before graduating into `src/`.
+- **2026-08-23** — User confirmed adopting the 3-model ensemble.
+  Graduated into `src/`: `config.py` gained `LIGHTGBM_PARAMS` and
+  `CATBOOST_PARAMS` (mirroring `XGBOOST_PARAMS`'s pattern, rationale
+  cited inline); `model.py` gained `build_lightgbm_baseline`,
+  `build_catboost_baseline`, and `predict_ensemble` (equal-weight
+  `predict_proba` averaging — 3 new unit tests on fake models: averaging
+  is correct, thresholding at 0.5 is correct, single-model case reduces
+  to that model's own probabilities); `evaluate.py` gained
+  `cross_validate_grouped_ensemble`, reusing `predict_ensemble` (no
+  duplicated averaging logic). `src/train.py` now fits and predicts
+  with all three models by default. `python -m src.train` reproduces
+  the notebook's numbers exactly: F1=0.789, AUC=0.793, Final
+  Score=**0.791** — new default baseline. 17/17 tests passing.
 
 ## Next steps
 
@@ -358,12 +371,15 @@ Run tests:
       a robust win — remaining gains are smaller than CV fold-to-fold
       noise. **Stopped**: `config.XGBOOST_PARAMS` stays untuned. Not
       worth a third round on this same model/feature set.
-- [ ] **Next options for more score** (pick one): (a) ensemble/stack
-      XGBoost + LightGBM + CatBoost — three independently-trained
-      models already validated close together (0.788 / 0.787 / 0.784 in
-      `notebooks/03_gradient_boosting_baselines.ipynb`) are a more
-      promising lever than further tuning; (b) feature engineering with
-      a specific new hypothesis, not blind search; (c) first leaderboard
-      submission to sanity-check local CV (0.788) against the public
+- [x] Ensemble XGBoost + LightGBM + CatBoost — done 2026-08-23, user
+      confirmed adopting the 3-model equal-weight average despite ~3x
+      compute cost; graduated into `src/model.py::predict_ensemble` +
+      `src/evaluate.py::cross_validate_grouped_ensemble`. New default
+      baseline: Final Score 0.791 (up from 0.788).
+- [ ] **Next options for more score**: (a) feature engineering with a
+      specific new hypothesis, not blind search; (b) first leaderboard
+      submission to sanity-check local CV (0.791) against the public
       score, to catch any train/test discrepancy the local CV might be
-      missing.
+      missing — probably overdue at this point, several rounds of
+      validated changes have never been checked against the real
+      leaderboard.

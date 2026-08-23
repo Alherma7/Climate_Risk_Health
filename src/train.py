@@ -16,13 +16,18 @@ from src.config import (
     TARGET,
 )
 from src.data import load_raw_data, save_output
-from src.evaluate import cross_validate_grouped
+from src.evaluate import cross_validate_grouped_ensemble
 from src.features import (
     add_date_features,
     cast_categorical_dtype,
     select_feature_columns,
 )
-from src.model import build_xgboost_baseline, predict
+from src.model import (
+    build_catboost_baseline,
+    build_lightgbm_baseline,
+    build_xgboost_baseline,
+    predict_ensemble,
+)
 
 
 def main() -> None:
@@ -43,19 +48,24 @@ def main() -> None:
     neg, pos = y.value_counts().sort_index()
     scale_pos_weight = neg / pos
 
-    cv_scores = cross_validate_grouped(
-        lambda: build_xgboost_baseline(scale_pos_weight),
-        X,
-        y,
-        groups,
-    )
+    builders = {
+        "xgboost": lambda: build_xgboost_baseline(scale_pos_weight),
+        "lightgbm": build_lightgbm_baseline,
+        "catboost": lambda: build_catboost_baseline(categorical_features),
+    }
+
+    cv_scores = cross_validate_grouped_ensemble(builders, X, y, groups)
     print(cv_scores)
     print(cv_scores.mean(numeric_only=True))
 
-    model = build_xgboost_baseline(scale_pos_weight)
-    model.fit(X, y)
+    models = []
+    for build_model in builders.values():
+        model = build_model()
+        model.fit(X, y)
+        models.append(model)
+
     X_test = test[categorical_features + numeric_features]
-    label, proba = predict(model, X_test)
+    label, proba = predict_ensemble(models, X_test)
 
     submission = pd.DataFrame(
         {

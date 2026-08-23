@@ -65,6 +65,38 @@ XGBOOST_PARAMS = {
     "random_state": RANDOM_STATE,
 }
 
+# LightGBM / CatBoost: validated alongside XGBoost in
+# notebooks/03_gradient_boosting_baselines.ipynb (2026-08-23) -- both
+# beat the logistic regression baseline but trailed XGBoost slightly as
+# standalone models (Final Score 0.787 and 0.784 vs. 0.788). Not adopted
+# individually, but kept as ensemble components: averaging all three
+# beats XGBoost alone (see ENSEMBLE_MODELS below).
+LIGHTGBM_PARAMS = {
+    "n_estimators": 300,
+    "learning_rate": 0.05,
+    "num_leaves": 31,
+    "objective": "binary",
+    "is_unbalance": True,
+    "random_state": RANDOM_STATE,
+    "verbosity": -1,
+}
+CATBOOST_PARAMS = {
+    "iterations": 300,
+    "learning_rate": 0.05,
+    "depth": 6,
+    "auto_class_weights": "Balanced",
+    "random_state": RANDOM_STATE,
+    "verbose": False,
+}
+
+# Ensemble: equal-weight average of predict_proba across XGBoost,
+# LightGBM, and CatBoost (see src/model.py::predict_ensemble). Validated
+# in notebooks/07_ensemble.ipynb (2026-08-23): every 2-model pair
+# improves AUC but regresses F1; only the full 3-model average clears
+# the gate (Final Score 0.791 vs. 0.788 for XGBoost alone), with the
+# gain spread across folds, not concentrated in one. User confirmed
+# adopting it despite ~3x training/inference cost (2026-08-23).
+
 # Official competition metric: Final Score = 0.60 * F1 + 0.40 * ROC-AUC
 # (see docs/competition_rules.txt and notebooks/00_starter_reference.ipynb).
 METRIC_WEIGHT_F1 = 0.60

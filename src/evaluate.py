@@ -16,6 +16,7 @@ from src.config import (
     METRIC_WEIGHT_F1,
     RANDOM_STATE,
 )
+from src.model import predict_ensemble
 
 
 def combined_score(y_true, y_pred_label, y_pred_proba) -> dict:
@@ -63,6 +64,44 @@ def cross_validate_grouped(
         y_val = y.iloc[val_idx]
         proba = pipeline.predict_proba(X.iloc[val_idx])[:, 1]
         label = (proba >= 0.5).astype(int)
+
+        scores = combined_score(y_val, label, proba)
+        scores["fold"] = fold
+        rows.append(scores)
+
+    return pd.DataFrame(rows)
+
+
+def cross_validate_grouped_ensemble(
+    builders: dict,
+    X: pd.DataFrame,
+    y: pd.Series,
+    groups: pd.Series,
+    n_splits: int = CV_FOLDS,
+) -> pd.DataFrame:
+    """Group K-Fold cross-validation for an equal-weight model ensemble.
+
+    Same `GroupKFold`-by-`location` rationale as `cross_validate_grouped`
+    (see its docstring). `builders` is a dict of name -> zero-argument
+    callable, each building an unfitted model; every fold fits each
+    model once on the training split and scores the equal-weight average
+    of their `predict_proba` on the validation split (see
+    `src/model.py::predict_ensemble`). Validated in
+    notebooks/07_ensemble.ipynb.
+    """
+    gkf = GroupKFold(n_splits=n_splits)
+    rows = []
+    for fold, (train_idx, val_idx) in enumerate(
+        gkf.split(X, y, groups=groups)
+    ):
+        models = []
+        for build_model in builders.values():
+            model = build_model()
+            model.fit(X.iloc[train_idx], y.iloc[train_idx])
+            models.append(model)
+
+        y_val = y.iloc[val_idx]
+        label, proba = predict_ensemble(models, X.iloc[val_idx])
 
         scores = combined_score(y_val, label, proba)
         scores["fold"] = fold
