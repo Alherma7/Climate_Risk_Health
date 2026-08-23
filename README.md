@@ -329,6 +329,16 @@ Run tests:
   with all three models by default. `python -m src.train` reproduces
   the notebook's numbers exactly: F1=0.789, AUC=0.793, Final
   Score=**0.791** — new default baseline. 17/17 tests passing.
+- **2026-08-23** — First Zindi leaderboard submission (3-model ensemble,
+  `outputs/submission.csv`). **Public score matches the local CV score
+  (~0.791)**. This validates the project's central methodological
+  choice: `GroupKFold` grouped by `location` (adopted after EDA found
+  train/test share almost no locations) is a faithful proxy for
+  real held-out performance, not an optimistic overestimate — every
+  win/no-win decision made against this CV throughout the project (data
+  handling, model choice, tuning, ensembling) was trustworthy evidence,
+  not noise. No action needed; recorded as confirmation the workflow is
+  sound.
 
 ## Next steps
 
@@ -376,10 +386,13 @@ Run tests:
       compute cost; graduated into `src/model.py::predict_ensemble` +
       `src/evaluate.py::cross_validate_grouped_ensemble`. New default
       baseline: Final Score 0.791 (up from 0.788).
-- [ ] **Next options for more score**: (a) feature engineering with a
-      specific new hypothesis, not blind search; (b) first leaderboard
-      submission to sanity-check local CV (0.791) against the public
-      score, to catch any train/test discrepancy the local CV might be
-      missing — probably overdue at this point, several rounds of
-      validated changes have never been checked against the real
-      leaderboard.
+- [x] First leaderboard submission — done 2026-08-23, public score
+      matches local CV (~0.791). Confirms `GroupKFold`-by-`location` is
+      a trustworthy proxy; every prior win/no-win decision in this
+      project stands validated.
+- [ ] **Next for more score**: feature engineering with a specific new
+      hypothesis (not blind search) — the cheap, obvious wins (starter
+      notebook's extra features, hyperparameter tuning) are exhausted;
+      further gains need a real domain idea (e.g. age×zone interactions,
+      or NDVI/rain features engineered with a specific climate-health
+      mechanism in mind, not just more raw windows).
