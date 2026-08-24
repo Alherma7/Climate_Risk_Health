@@ -8,6 +8,15 @@ real models via GroupKFold) just wire hyperparameters or a CV loop
 around a constructor and are covered by the evaluation metric /
 notebooks, not unit tests (see structuring-ml-projects: don't
 unit-test model quality itself).
+
+`select_optimal_threshold` and `predict_stacked`'s `threshold` parameter
+are tested here as correct, reusable code -- not because either is used
+in this project's default pipeline. This competition's rules forbid
+submitting any decision threshold other than 0.5 (see
+`select_optimal_threshold`'s docstring), so `fit_stacking_ensemble`/
+`predict_stacked`/`train.py` never call it. The tests stay to prove the
+function itself works, in case it's reused in a project without that
+constraint.
 """
 
 import numpy as np

@@ -25,12 +25,18 @@ live in `C:\Users\alher\Desktop\Libros`.
   Ensemble Learning chapter's voting-classifier concept also backs the
   equal-weight probability averaging tested in
   `notebooks/07_ensemble.ipynb`. Ch. 3's precision/recall tradeoff is
-  also the direct source for `src/model.py::select_optimal_threshold`
-  (`notebooks/10_threshold_tuning.ipynb`, 2026-08-24): every prediction
-  function had hardcoded a 0.5 decision threshold, never tuned despite
-  F1 (60% of the metric) being threshold-dependent on a 65/35 imbalanced
-  target. Tuning it (via nested-CV out-of-fold selection, to avoid
-  test-set leakage) won: F1 +0.0040, AUC unchanged as expected.
+  also the source for `src/model.py::select_optimal_threshold`
+  (`notebooks/10_threshold_tuning.ipynb`, 2026-08-24): a real win in
+  isolation (F1 +0.0040, AUC unchanged), graduated into `src/` and
+  submitted twice, then **retracted the same day** — the competition's
+  "AI4EAC Health Challenge Info.pdf" webinar slides state *"Setting a
+  probability threshold is strictly forbidden. Your binary target
+  should be based on the default threshold of 0.5"*, which
+  `docs/competition_rules.txt` alone hadn't made unambiguous. The
+  technique and its source citation remain accurate; the function stays
+  in `src/` as correct, tested, unused code, not wired into this
+  project's pipeline. See README Progress log (2026-08-24) for the
+  retraction and corrected local CV number.
 
 - **Richert & Coelho, *Building Machine Learning Systems with Python***,
   Ch. 2 "Classifying with Real-world Examples" (cross-validation) and

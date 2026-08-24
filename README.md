@@ -606,6 +606,64 @@ Run tests:
   — the private leaderboard (the other 70-80% of test, revealed at
   challenge close) is a more reliable judge of small local-CV gains
   than any single public submission. No action taken.
+- **2026-08-24** — **Threshold tuning retracted — competition rules
+  violation.** While investigating the AUC gap to the leaderboard
+  leader (user's suggestion: check for a comparable public solution),
+  found this competition's discussion board referencing an
+  "AI4EAC Health Challenge Info.pdf" (webinar slides, not tracked in
+  this repo) with a stated 0.5-threshold instruction. User downloaded
+  and confirmed the exact wording: *"Setting a probability threshold is
+  strictly forbidden. Your binary target should be based on the default
+  threshold of 0.5."* `docs/competition_rules.txt` alone hadn't made
+  this unambiguous — its language ("do not set thresholds ... to
+  improve your place on the leaderboard") reads as being about not
+  rounding the `TargetRAUC` probability column, not the mandatory
+  `TargetF1` binary column, and the mandatory two-column submission
+  format seemed to require *some* threshold decision. The PDF settles
+  it: 0.5, no exceptions.
+
+  Threshold tuning (notebook 10, graduated 2026-08-24, submitted on the
+  3rd and 4th leaderboard entries at thresholds 0.360/0.380) is
+  therefore **retracted**, effective immediately:
+  - `src/model.py::fit_stacking_ensemble` no longer calls
+    `select_optimal_threshold`; reverted to returning
+    `(fitted_base_models, fitted_meta_model)` (2-tuple, as before
+    notebook 10).
+  - `src/model.py::predict_stacked`'s `threshold` parameter stays at
+    its default `0.5`; no caller passes anything else.
+    `select_optimal_threshold` itself is kept in `src/model.py`,
+    unused, as correct/tested code for a different project without this
+    constraint (docstrings on both functions updated to explain why).
+  - `src/evaluate.py::cross_validate_grouped_stacked` and
+    `src/train.py` updated to match (no threshold argument anywhere).
+  - Unit tests for `select_optimal_threshold` and `predict_stacked`'s
+    `threshold` parameter are kept (the code is still correct, just
+    unused) but the test file docstring now says why they're not
+    exercising the default pipeline.
+  - `notebooks/10_threshold_tuning.ipynb` marked RETRACTED at the top
+    (not deleted — kept as an accurate historical record of a real,
+    validated, but rules-prohibited win).
+
+  **Corrected local CV number, fixed 0.5 threshold**: F1=0.8033,
+  AUC=0.7946 (unchanged, since AUC never depended on the threshold),
+  **Final Score=0.7998** — down from the invalid 0.8040/0.8027/0.8002
+  figures logged between notebooks 10 and 13, all of which used the
+  now-retracted tuned threshold. `python -m src.train` reproduces this
+  exactly. 28/28 tests still passing (no test asserted a specific
+  non-default threshold was reachable through the public pipeline
+  API). `outputs/submission.csv` regenerated at the 0.5 threshold
+  (positive rate back to ~70%, matching the ~65% training prior,
+  vs. ~84% under the retracted low threshold).
+
+  **The 3rd and 4th leaderboard submissions used a threshold this
+  competition's rules forbid.** Those public scores (0.8061, 0.8065)
+  are not achievable through a compliant pipeline and should not be
+  treated as representative of this project's actual standing — the
+  true current standing is whatever a 5th, 0.5-threshold submission
+  scores. This project cannot retract an already-made Zindi submission;
+  whether any disclosure or corrective action is warranted (e.g. not
+  selecting either of those two submissions as 1 of the 2 the private
+  leaderboard judges) is the user's call, not something decided here.
 
 ## Next steps
 
@@ -688,14 +746,13 @@ Run tests:
       AUC-heavy (e.g. more tuning) rather than assuming it's pure noise
       without another data point. No action taken; `GroupKFold`-by-
       `location` remains the trusted CV strategy.
-- [x] Classification threshold tuning — done 2026-08-24
-      (`notebooks/10_threshold_tuning.ipynb`): F1 depended on the
-      never-tuned 0.5 default despite carrying 60% of the metric weight
-      on an imbalanced target. Nested-CV (leakage-safe) tuning won: F1
-      +0.0040, AUC unchanged. Adopted —
-      `src/model.py::select_optimal_threshold`, wired through
-      `fit_stacking_ensemble`/`predict_stacked`. New default: Final
-      Score 0.8027 (up from 0.8002), production threshold 0.360.
+- [x] ~~Classification threshold tuning~~ — done 2026-08-24
+      (`notebooks/10_threshold_tuning.ipynb`), **retracted 2026-08-24**:
+      a real win (F1 +0.0040) that turned out to be against this
+      competition's explicit rules ("Setting a probability threshold is
+      strictly forbidden"). No longer adopted — see the retraction
+      Progress log entry for full detail. Default pipeline uses the
+      fixed 0.5 threshold everywhere; corrected Final Score 0.7998.
 - [x] Third leaderboard submission — done 2026-08-24. Public score
       **0.8061** (F1=0.8240, AUC=0.7791; 0.60*0.8240 + 0.40*0.7791 =
       0.8061, formula confirmed exact again). Two clean confirmations:
@@ -782,3 +839,17 @@ Run tests:
       (location handling) found more score than any new technique tried
       since notebook 10 — worth remembering before assuming an old,
       once-settled decision is still correct as the pipeline evolves.
+- [x] **Threshold tuning retracted** — done 2026-08-24, competition
+      rules forbid it ("Setting a probability threshold is strictly
+      forbidden"). Reverted `src/model.py`/`evaluate.py`/`train.py` to
+      the fixed 0.5 threshold everywhere. Corrected default: F1=0.8033,
+      AUC=0.7946, **Final Score=0.7998**. Full detail in Progress log.
+- [ ] Fifth leaderboard submission with the compliant (fixed 0.5
+      threshold) pipeline — needed to establish this project's actual,
+      rules-compliant public score, since the 3rd (0.8061) and 4th
+      (0.8065) submissions both used the now-retracted tuned threshold
+      and shouldn't be treated as representative.
+- [ ] User to decide whether any disclosure or corrective action is
+      warranted for the 3rd/4th submissions given
+      `docs/competition_rules.txt`'s code-review and disqualification
+      provisions — not something to decide unilaterally here.

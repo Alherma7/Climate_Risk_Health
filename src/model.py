@@ -178,19 +178,14 @@ def fit_stacking_ensemble(
     AUC (+0.0007) -- the largest single win in the project so far,
     replacing the equal-weight ensemble as the default in `src/train.py`.
 
-    The same out-of-fold meta-features also give a leakage-safe way to
-    pick a decision threshold (see `select_optimal_threshold`): scoring
-    the just-fitted `meta_model` on `oof_meta` yields probabilities for
-    training rows it never saw as its own training target, so the
-    F1-optimal threshold selected from them is not fit on data this
-    function's own output will later be evaluated against. Validated in
-    notebooks/10_threshold_tuning.ipynb (2026-08-24): F1 +0.0040 over a
-    fixed 0.5 threshold (AUC unchanged, since AUC is threshold-independent).
+    Does NOT tune a decision threshold (see `select_optimal_threshold`'s
+    docstring for why: the competition's rules explicitly forbid it).
+    `predict_stacked` is always called with the default 0.5 threshold.
 
     `builders` is a dict of name -> zero-argument callable building an
     unfitted base model (same contract as
     `evaluate.py::cross_validate_grouped_ensemble`). Returns
-    `(fitted_base_models, fitted_meta_model, threshold)`.
+    `(fitted_base_models, fitted_meta_model)`.
     """
     k_inner = min(n_inner_splits, groups.nunique())
     gkf = GroupKFold(n_splits=k_inner)
@@ -203,8 +198,6 @@ def fit_stacking_ensemble(
 
     meta_model = LogisticRegression(random_state=RANDOM_STATE)
     meta_model.fit(oof_meta, y)
-    oof_proba = meta_model.predict_proba(oof_meta)[:, 1]
-    threshold = select_optimal_threshold(y, oof_proba)
 
     fitted_base_models = []
     for build_model in builders.values():
@@ -212,19 +205,30 @@ def fit_stacking_ensemble(
         model.fit(X, y)
         fitted_base_models.append(model)
 
-    return fitted_base_models, meta_model, threshold
+    return fitted_base_models, meta_model
 
 
 def select_optimal_threshold(y_true, y_proba, grid=None) -> float:
     """Sweep candidate decision thresholds, return the one maximizing F1.
 
-    Equivalent to maximizing this project's Final Score (0.60*F1 +
-    0.40*AUC): AUC is a ranking metric, constant across the sweep, so
-    only the F1 term varies with the threshold. Source: Geron, *Hands-On
-    Machine Learning*, Ch. 3 "Classification" (precision/recall
-    tradeoff) -- already cited for the F1/AUC metric pair itself, but
-    the threshold choice had defaulted to 0.5 everywhere until validated
-    in notebooks/10_threshold_tuning.ipynb.
+    NOT USED in this project's default pipeline. Validated as a real win
+    in notebooks/10_threshold_tuning.ipynb (2026-08-24, F1 +0.0040 over
+    a fixed 0.5 threshold) and briefly graduated into `src/`, submitted
+    on the 3rd and 4th leaderboard entries -- then retracted the same
+    day (see README Progress log) after re-reading the competition's
+    "AI4EAC Health Challenge Info.pdf" (2026-03-26 webinar slides, not
+    tracked in this repo): *"Setting a probability threshold is strictly
+    forbidden. Your binary target should be based on the default
+    threshold of 0.5."* A validated technique that a competition's rules
+    happen to prohibit is still prohibited -- kept here only as correct,
+    tested, reusable code for a *different* project without that
+    constraint, not as evidence the rule doesn't apply. Source for the
+    technique itself (still accurate, independent of this competition):
+    Geron, *Hands-On Machine Learning*, Ch. 3 "Classification"
+    (precision/recall tradeoff).
+
+    Equivalent to maximizing F1 alone: AUC is a ranking metric, constant
+    across the sweep.
     """
     if grid is None:
         grid = np.linspace(0.05, 0.95, 181)
@@ -242,10 +246,14 @@ def predict_stacked(base_models: list, meta_model, X, threshold: float = 0.5) ->
     `fit_stacking_ensemble`).
 
     `base_models` and `meta_model` are fitted estimators exposing
-    `predict_proba`. `threshold` defaults to 0.5 but
-    `fit_stacking_ensemble` returns a validated, leakage-safe alternative
-    (see its docstring) that `src/train.py` passes explicitly. Returns
-    `(binary_label, probability)` matching the submission format.
+    `predict_proba`. `threshold` stays at the default 0.5 everywhere in
+    this project's pipeline: the competition's rules forbid submitting
+    any other value for the binary target (see
+    `select_optimal_threshold`'s docstring). The parameter itself is
+    kept only because thresholding is intrinsic to turning a probability
+    into a label, not because a different value is ever actually passed
+    here. Returns `(binary_label, probability)` matching the submission
+    format.
     """
     meta_features = np.column_stack(
         [model.predict_proba(X)[:, 1] for model in base_models]

@@ -124,21 +124,22 @@ def cross_validate_grouped_stacked(
     is fit with `src/model.py::fit_stacking_ensemble`, which itself runs
     an inner `GroupKFold` on that fold's training locations so the
     meta-model never sees a base model's own training predictions.
-    Validated in notebooks/09_random_forest_and_stacking.ipynb.
+    Validated in notebooks/09_random_forest_and_stacking.ipynb. Scores
+    at the fixed 0.5 decision threshold -- this competition's rules
+    forbid any other value (see `model.py::select_optimal_threshold`'s
+    docstring).
     """
     gkf = GroupKFold(n_splits=n_splits)
     rows = []
     for fold, (train_idx, val_idx) in enumerate(
         gkf.split(X, y, groups=groups)
     ):
-        base_models, meta_model, threshold = fit_stacking_ensemble(
+        base_models, meta_model = fit_stacking_ensemble(
             builders, X.iloc[train_idx], y.iloc[train_idx], groups.iloc[train_idx]
         )
 
         y_val = y.iloc[val_idx]
-        label, proba = predict_stacked(
-            base_models, meta_model, X.iloc[val_idx], threshold
-        )
+        label, proba = predict_stacked(base_models, meta_model, X.iloc[val_idx])
 
         scores = combined_score(y_val, label, proba)
         scores["fold"] = fold

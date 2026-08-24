@@ -60,11 +60,10 @@ def main() -> None:
     print(cv_scores)
     print(cv_scores.mean(numeric_only=True))
 
-    base_models, meta_model, threshold = fit_stacking_ensemble(builders, X, y, groups)
-    print(f"Selected decision threshold: {threshold:.3f}")
+    base_models, meta_model = fit_stacking_ensemble(builders, X, y, groups)
 
     X_test = test[categorical_features + numeric_features]
-    label, proba = predict_stacked(base_models, meta_model, X_test, threshold)
+    label, proba = predict_stacked(base_models, meta_model, X_test)
 
     submission = pd.DataFrame(
         {
