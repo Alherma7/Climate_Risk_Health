@@ -339,6 +339,40 @@ Run tests:
   handling, model choice, tuning, ensembling) was trustworthy evidence,
   not noise. No action needed; recorded as confirmation the workflow is
   sound.
+- **2026-08-24** — Feature engineering with a specific climate-health
+  mechanism (`notebooks/08_climate_health_mechanism_features.ipynb`),
+  per the prior "Next for more score" item. Literature search (this
+  dataset is Uganda mortality data; EDA found `age` dominates signal
+  with target rate peaking under 5) surfaced Ronald et al., "Climate-driven
+  malaria mortality among children in malaria-endemic areas of Uganda"
+  (BMC Public Health, 2025): temperature 25.2-29.9 degC at a 5-11 week
+  lag raises child malaria mortality specifically; rainfall >646mm at
+  an 11-12 week lag raises all-age mortality but not child mortality.
+  Added to `RESOURCES.md`. Tested 3 candidates against the XGBoost
+  baseline (0.788), same `GroupKFold`-by-`location` harness, one axis
+  at a time:
+
+  | variant | F1 | AUC | Final Score | vs. baseline |
+  |---|---|---|---|---|
+  | XGBoost baseline | 0.7893 | 0.7863 | 0.7881 | — |
+  | `young_child` (age<=5) | 0.7893 | 0.7863 | 0.7881 | +0.0000, no-op |
+  | `young_child_x_tavg_30d` | 0.7823 | 0.7860 | 0.7838 | -0.0044, no win |
+  | `high_rain_90d` (>646mm) | 0.7851 | 0.7846 | 0.7849 | -0.0032, no win |
+
+  **All three failed the gate** — none adopted. `young_child` is an
+  *exact* no-op (XGBoost already splits raw `age` at any threshold it
+  wants, including 5); the interaction and threshold features actively
+  regress both metric components, same failure mode as
+  `temperature_range`/`is_rainy_day_current` in notebook 04. Combined
+  with that earlier result, this establishes a general pattern for this
+  model class: hand-engineered features built purely from columns
+  already in the input never beat leaving XGBoost to find the split/
+  interaction itself — a feature only has a chance to win when it
+  encodes information not already present in the raw columns (e.g.
+  `district` parsed from free-text `location`, which did win). Logged
+  as three negative results; code stays in the notebook, not wired into
+  `src/`. Current default remains the 3-model ensemble, Final Score
+  0.791.
 
 ## Next steps
 
@@ -390,9 +424,23 @@ Run tests:
       matches local CV (~0.791). Confirms `GroupKFold`-by-`location` is
       a trustworthy proxy; every prior win/no-win decision in this
       project stands validated.
-- [ ] **Next for more score**: feature engineering with a specific new
-      hypothesis (not blind search) — the cheap, obvious wins (starter
-      notebook's extra features, hyperparameter tuning) are exhausted;
-      further gains need a real domain idea (e.g. age×zone interactions,
-      or NDVI/rain features engineered with a specific climate-health
-      mechanism in mind, not just more raw windows).
+- [x] **Feature engineering with a specific new hypothesis** — done
+      2026-08-24 (`notebooks/08_climate_health_mechanism_features.ipynb`):
+      malaria-mortality-in-Uganda-children paper (Ronald et al. 2025)
+      motivated `young_child`, `young_child_x_tavg_30d`, `high_rain_90d`.
+      All three failed the gate (see Progress log) — established that
+      for this model class, features built purely from existing columns
+      don't beat letting XGBoost find the split/interaction itself.
+      Default pipeline unchanged: 3-model ensemble, Final Score 0.791.
+- [ ] **Next for more score**: an engineered feature needs to bring
+      information genuinely absent from the current columns to have a
+      chance (per notebooks 04 + 08's shared conclusion) — e.g. an
+      external data join (health-facility distance, historical malaria
+      incidence by district) rather than a derived combination of
+      columns already in `Train.csv`/`climate_features.csv`. Otherwise,
+      remaining levers are diminishing: this project has already
+      validated data handling, 3 model families, 2 rounds of tuning,
+      and ensembling. Consider treating Final Score ~0.791 as close to
+      this feature set's ceiling and shifting effort to submission
+      polish / final leaderboard checks unless a genuinely new data
+      source is identified.

@@ -69,6 +69,23 @@ live in `C:\Users\alher\Desktop\Libros`.
   above) for preferring random search over grid search when tuning more
   than one hyperparameter at once.
 
+- **Ronald et al., "Climate-driven malaria mortality among children in
+  malaria-endemic areas of Uganda", BMC Public Health (2025)**
+  (https://pmc.ncbi.nlm.nih.gov/articles/PMC12360017/)
+  Why: this project's dataset is Uganda mortality records (Iganga
+  district and neighbors, per `notebooks/02_location_handling_validation.ipynb`)
+  where EDA found `age` dominates single-feature signal with target
+  rate peaking in children under 5. This paper gives a region- and
+  age-specific mechanism (temperature 25.2-29.9 degC at a 5-11 week lag
+  raises child malaria mortality; rainfall >646mm at 11-12 week lag
+  raises all-age mortality but not specifically child mortality),
+  motivating the `young_child`, `young_child_x_tavg_30d`, and
+  `high_rain_90d` candidate features tested in
+  `notebooks/08_climate_health_mechanism_features.ipynb`. All three
+  failed the gate (logged as negative results) — cited here per step 3
+  regardless of outcome, since the source justified building and
+  testing the experiment.
+
 ## Official library docs
 
 - **scikit-learn: `sklearn.model_selection.GroupKFold`**
