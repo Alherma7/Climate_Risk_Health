@@ -745,6 +745,35 @@ Run tests:
   Score=**0.8021** — new default baseline (took ~45 minutes to run,
   5x the single-seed pipeline's cost, all 3 base model families fit 5
   times per fold). 31/31 tests passing.
+- **2026-08-24** — Fifth Zindi leaderboard submission (seed-ensemble
+  pipeline, fixed 0.5 threshold, `outputs/submission.csv`) — the first
+  submission since the threshold-tuning retraction, and it also carries
+  seed ensembling, so it fulfills both pending submission checklist
+  items at once. Public score **0.8002** (F1=0.8113, AUC=0.7835;
+  0.60*0.8113 + 0.40*0.7835 = 0.8002, formula confirmed exact).
+
+  Submissions 3 and 4 aren't a fair comparison point (retracted
+  non-compliant threshold), so the correct baseline is **submission 2**
+  — the last one that also used the fixed 0.5 threshold (single-seed
+  stacking, no `district`/lat/long):
+
+  | | F1 | AUC | Final Score |
+  |---|---|---|---|
+  | Submission 2 (0.5 threshold, single-seed stacking) | 0.8029 | 0.7791 | 0.7934 |
+  | Submission 5 (0.5 threshold, district+lat/long, seed ensemble) | 0.8113 | 0.7835 | 0.8002 |
+  | **Delta** | **+0.0084** | **+0.0044** | **+0.0068** |
+
+  **Both components improved publicly, cleanly**, under a fair
+  apples-to-apples comparison — the accumulated work since submission 2
+  (the district/lat-long fix, notebook 12; seed ensembling, notebook
+  15) is real on the leaderboard, not just locally. Notably, **AUC
+  moved in the right direction this time** (+0.0044 public vs. +0.0025
+  local for the combined change) — the first submission where a public
+  AUC gain was actually observed, after the second/third/fourth
+  submissions either showed a persistent AUC gap or (for AUC-neutral
+  threshold tuning) no AUC movement by design. Still a small fraction
+  of the ~0.10 gap to the leaderboard leader, but a genuine step in the
+  right direction on the metric component that mattered most.
 
 ## Next steps
 
@@ -925,11 +954,13 @@ Run tests:
       forbidden"). Reverted `src/model.py`/`evaluate.py`/`train.py` to
       the fixed 0.5 threshold everywhere. Corrected default: F1=0.8033,
       AUC=0.7946, **Final Score=0.7998**. Full detail in Progress log.
-- [ ] Fifth leaderboard submission with the compliant (fixed 0.5
-      threshold) pipeline — needed to establish this project's actual,
-      rules-compliant public score, since the 3rd (0.8061) and 4th
-      (0.8065) submissions both used the now-retracted tuned threshold
-      and shouldn't be treated as representative.
+- [x] Fifth leaderboard submission with the compliant (fixed 0.5
+      threshold) pipeline — done 2026-08-24. Public **0.8002**
+      (F1=0.8113, AUC=0.7835). This is also the seed-ensemble pipeline,
+      so it doubles as the sixth submission below. Compared fairly
+      against submission 2 (last also-0.5-threshold submission): F1
+      +0.0084, **AUC +0.0044**, Final +0.0068 — both components
+      improved publicly. Full detail in Progress log.
 - [ ] User to decide whether any disclosure or corrective action is
       warranted for the 3rd/4th submissions given
       `docs/competition_rules.txt`'s code-review and disqualification
@@ -953,11 +984,11 @@ Run tests:
       since the district/lat-long fix to move AUC itself, not just F1.
       Costs ~45 minutes to run `python -m src.train` (5x the
       single-seed pipeline). Full detail in Progress log.
-- [ ] Sixth leaderboard submission with the seed-ensemble pipeline, to
-      see whether its AUC gain (+0.0015 local) shows up publicly and
-      narrows the gap to the leaderboard leader at all — the first
-      change since threshold tuning's retraction to specifically target
-      AUC rather than F1.
+- [x] Sixth leaderboard submission with the seed-ensemble pipeline —
+      done 2026-08-24, same submission as the fifth above (see there).
+      AUC gain confirmed publicly (+0.0044, vs. +0.0025 local for the
+      same combined change) — the first submission where public AUC
+      genuinely improved.
 - [ ] **AUC gap remains the project's biggest lever** (~0.10 to the
       leaderboard leader, now measured against a 0.7960 local AUC
       rather than 0.7946). Pseudo-labeling's root-cause finding still
