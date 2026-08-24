@@ -73,7 +73,15 @@ live in `C:\Users\alher\Desktop\Libros`.
   Engineering Part II" (rescaling, derived variables, feature selection)
   Why: reference for candidate derived-feature techniques (e.g. rescaling
   climate variables, feature selection before tuning) to evaluate against
-  the baseline once EDA is complete.
+  the baseline once EDA is complete. Also backs the two candidates in
+  `notebooks/13_age_zone_and_district_deviation_features.ipynb`
+  (2026-08-24): `age_x_zone` (a "derived variable", but built purely
+  from raw features a tree can already combine -- no win, as expected)
+  and district-relative geo deviations (`elevation`/`slope`/`ndvi_30d`
+  minus their own district's mean -- a genuinely new group-level
+  statistic, not just an interaction, per the same chapter's "creating
+  effective derived variables"). `elevation_dev_district` came closest
+  (AUC +0.0025) but F1 regressed slightly -- no win, none adopted.
 
 - **Hearty, *Advanced Machine Learning with Python***, Ch. 8 "Ensemble
   Methods" — "Using random forests" (p.205) and "Using stacking

@@ -555,6 +555,38 @@ Run tests:
   reproducing notebook 12's numbers exactly: F1=0.8103, AUC=0.7946,
   Final Score=**0.8040** — new default baseline, production threshold
   0.380. 28/28 tests passing.
+- **2026-08-24** — Tested the two follow-up ideas the location-handling
+  revalidation raised (`notebooks/13_age_zone_and_district_deviation_features.ipynb`):
+  `age_x_zone` (re-checking the early-deprioritized age×zone
+  interaction, never actually tested), and `elevation`/`slope`/
+  `ndvi_30d` expressed as deviation from their own `district`'s mean (a
+  group-level statistic, not a simple interaction — a tree can't
+  reconstruct a district average from a few splits, so this doesn't
+  fall under the "trees already have this" pattern that sank most
+  earlier candidates). District means computed per outer fold from that
+  fold's training split only (leakage-safe).
+
+  | variant | F1 | AUC | Final Score | vs. baseline |
+  |---|---|---|---|---|
+  | Baseline (current default) | 0.8103 | 0.7946 | 0.8040 | — |
+  | age_x_zone | 0.8094 | 0.7947 | 0.8035 | F1 -0.0009, no win |
+  | elevation_dev_district | 0.8093 | 0.7971 | 0.8044 | F1 -0.0010, AUC +0.0025, no win |
+  | slope_dev_district | 0.8091 | 0.7948 | 0.8034 | F1 -0.0012, no win |
+  | ndvi_30d_dev_district | 0.8061 | 0.7939 | 0.8012 | F1 -0.0042, AUC -0.0007, no win |
+
+  **All four fail the gate.** `age_x_zone` regresses F1 with AUC flat —
+  confirms the original deprioritization reasoning was right, just
+  never previously verified with an actual number for this specific
+  pair. `elevation_dev_district` is the interesting near-miss: AUC
+  improves meaningfully (+0.0025, the largest single-feature AUC gain
+  since notebook 12) and Final Score even ticks up (+0.0004), but F1
+  regresses slightly (-0.0010) — fails the hard "no regression on any
+  component" rule regardless of the good Final Score, same as
+  `temperature_range` in notebook 04. `slope_dev_district` is close to
+  a no-op (consistent with `elevation`/`slope`'s r=0.993 collinearity
+  from the original EDA); `ndvi_30d_dev_district` is the clearest loss.
+  **Not adopted; no changes to `src/`.** Current default pipeline
+  unchanged: `district` + raw lat/long, Final Score 0.8040.
 
 ## Next steps
 
@@ -697,26 +729,35 @@ Run tests:
       provided for this challenge"*), a disqualification risk, not a
       modeling tradeoff; ruled out entirely, not attempted, remains
       ruled out.
-- [ ] **Next for more score**: the location-handling gap shows this
-      project's own past decisions can still be worth re-examining
-      against the *current* pipeline, not just new techniques — worth
-      keeping in mind before declaring anything else "settled". Two
-      concrete follow-ups this notebook's own finding suggests: (1) the
-      original age×zone interaction idea, deprioritized early on with
-      the reasoning "trees capture interactions automatically" — that
-      reasoning held for age×climate (notebook 08) but just failed for
-      raw lat/long-as-signal-trees-extrapolate-differently, so it's
-      worth a direct re-test rather than continued deprioritization on
-      the same unverified assumption; (2) whether other geography-linked
-      columns (`elevation`, `slope`, `ndvi_30d`/`ndvi_90d`) interact with
-      `district` the way lat/long turned out to. Both are testable with
-      data already in bounds. Still ruled out: external data (rules),
-      and the previously-tried local-books ideas that already failed
-      their gate (AdaBoost, meta-model tuning, feature engineering
-      hypotheses 1 and 2) or were judged low-probability without being
-      tried (feature selection, PCA) — no new evidence has appeared to
-      revisit those specifically.
+- [x] age×zone interaction and district-relative geo deviations — done
+      2026-08-24 (`notebooks/13_age_zone_and_district_deviation_features.ipynb`):
+      both follow-ups from the location-handling revalidation tested,
+      neither adopted. `age_x_zone` confirms trees already capture it
+      (no win). `elevation_dev_district` is a genuine near-miss (AUC
+      +0.0025, Final Score +0.0004) but F1 regresses slightly, failing
+      the hard gate. `slope_dev_district`/`ndvi_30d_dev_district` lose
+      outright. No changes to `src/`; default pipeline unchanged
+      (Final Score 0.8040). Full detail in Progress log.
 - [ ] Fourth leaderboard submission, to check whether the location-fix
       gain (+0.0013 Final Score locally) and the bug fix (which changes
       test-set predictions, not just CV numbers) show up publicly as
       expected, and how far the ~144th-place gap has closed, if at all.
+- [ ] **Next for more score**: with age×zone and the geo-deviation
+      follow-ups now also tried, this round's concrete, source-grounded
+      ideas are exhausted again. `elevation_dev_district`'s near-miss
+      (real AUC signal, small F1 cost) is the one lead worth
+      remembering if a future change specifically targets F1 and could
+      be paired with it — not on its own, since pairing a losing change
+      with a winning one to net out positive isn't how the gate works,
+      but if a genuine F1-focused win is found later, re-testing the
+      combination could be worth a few minutes. Otherwise: still ruled
+      out are external data (competition rules) and the previously
+      -tried local-books ideas that already failed their gate (AdaBoost,
+      meta-model tuning, 2 rounds of feature engineering hypotheses) or
+      were judged low-probability without being tried (feature
+      selection, PCA) — no new evidence has appeared to revisit those.
+      The clearest remaining lesson from this session: re-examining the
+      project's *own past decisions* against the *current* pipeline
+      (location handling) found more score than any new technique tried
+      since notebook 10 — worth remembering before assuming an old,
+      once-settled decision is still correct as the pipeline evolves.
