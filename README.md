@@ -502,6 +502,59 @@ Run tests:
   holding for the meta-model too. Logged as a negative result; not
   adopted. Current default pipeline unchanged: stacking + tuned
   threshold, Final Score 0.8027.
+- **2026-08-24** — User reported a leaderboard check: position 144,
+  top public score AUC=0.8821/F1=0.8531 -> Final **0.8647**, vs. this
+  project's 0.8061. That gap (~0.06, achievable with the same
+  competition-provided data per `docs/competition_rules.txt`) corrected
+  the earlier "near ceiling" conclusion. Re-examined the project's own
+  history for a methodological gap and found one: dropping
+  `latitude`/`longitude` (`notebooks/02_location_handling_validation.ipynb`)
+  was validated with **logistic regression held constant**, before
+  XGBoost/LightGBM/CatBoost + stacking were adopted, and never
+  re-tested against them. Re-ran the same 4 location variants from
+  notebook 02 against the current pipeline
+  (`notebooks/12_location_handling_revalidation.ipynb`):
+
+  | variant | F1 | AUC | Final Score | vs. baseline |
+  |---|---|---|---|---|
+  | A_no_geo (prior default) | 0.8088 | 0.7935 | 0.8027 | — |
+  | B_keep_latlong | 0.8084 | 0.7929 | 0.8022 | no win (confirms notebook 02's finding still holds for trees) |
+  | C_district_categorical | 0.8091 | 0.7945 | 0.8033 | +0.0006, WIN |
+  | **D_district_plus_latlong** | **0.8103** | **0.7946** | **0.8040** | **+0.0013, WIN (best)** |
+
+  Raw lat/long alone (B) still loses for trees, same as for LR. But the
+  *combination* result reverses: notebook 02 found `district + lat/long`
+  canceled out district's gain for LR; here it's the best variant,
+  beating district alone. Plausible mechanism: trees can use `district`
+  as the primary (better-behaved) geography signal while still mining
+  non-extrapolated local structure from lat/long via additional splits
+  — something one global linear coefficient can't do. **Adopted: D**
+  (small, +0.0013 Final Score — doesn't explain the leaderboard gap on
+  its own, but real and methodologically motivated, not blind search).
+
+  **Bug found and fixed while wiring this into `src/`**: running
+  `python -m src.train` end-to-end (not just the CV, which never
+  exercises the train/test boundary) raised
+  `XGBoostError: Found a category not in the training set: Kalangala`.
+  Root cause: `cast_categorical_dtype` inferred `train`'s and `test`'s
+  categories independently; `district` has 4 test-only and 4
+  train-only values (only `Iganga`/`Bugweri` overlap, per notebook 02),
+  unlike `zone`/`gender` which happen to fully overlap — so this bug was
+  latent until `district` was adopted. Fixed by adding a `reference`
+  parameter: `test`'s categories are forced to match `train`'s exactly,
+  with unseen values mapped to a sentinel. First attempt mapped them to
+  `NaN` (fixed XGBoost) but broke CatBoost
+  (`CatBoostError: ... NaN values should be converted to string`);
+  final fix uses a literal `"UNKNOWN"` string category, always present
+  (even with 0 occurrences) in every cast dataframe so XGBoost's
+  training-time DMatrix already recognizes it. 4 new unit tests for
+  `cast_categorical_dtype`'s `reference` parameter (unseen values map to
+  `UNKNOWN`, known values pass through unchanged, `UNKNOWN` is always a
+  valid category even when unused, `reference`'s own categories are
+  preserved exactly). `python -m src.train` now runs clean end-to-end,
+  reproducing notebook 12's numbers exactly: F1=0.8103, AUC=0.7946,
+  Final Score=**0.8040** — new default baseline, production threshold
+  0.380. 28/28 tests passing.
 
 ## Next steps
 
@@ -618,35 +671,52 @@ Run tests:
       (`notebooks/11_meta_model_regularization.ipynb`): `C` search, no
       win (AUC -0.0013) and the selected `C` was unstable across folds.
       Not adopted; default pipeline unchanged, Final Score 0.8027.
-- [ ] **Next for more score**: every lever grounded in the local books
-      has now been tried (data handling, 4 model families, 2 rounds of
-      base-model tuning, feature engineering with 2 different
-      hypotheses, ensembling, stacking, threshold tuning, meta-model
-      tuning) — 5 of the last 6 experiments won, but the remaining
-      untried ideas from those books are all judged low-probability
-      (AdaBoost — Géron Ch. 7, redundant with existing boosting models
-      per Random Forest's fate; feature selection for `elevation`/
-      `slope` collinearity — Hearty Ch. 7, low priority since trees
-      already handle it; PCA on correlated rain/temperature windows —
-      Hearty Ch. 1, likely to fail like notebooks 04/08's derived
-      features since it adds no new information).
-      **Correction (2026-08-24)**: an earlier version of this note
-      suggested an external data join (health-facility distance,
-      historical malaria incidence by district) as the next lever.
-      Re-read `docs/competition_rules.txt` before pursuing it and found:
-      *"You may use only the datasets provided for this challenge"* —
-      external data is against the competition rules, not just
-      low-value; disqualification risk, not a modeling tradeoff. Ruled
-      out entirely, not attempted. With that path closed and every
-      information-adding idea inside the provided data already
-      exhausted (per notebooks 04/08's conclusion: derived combinations
-      of existing columns don't beat what the trees already extract),
-      treat Final Score ~0.803 local / ~0.806 public as this dataset's
-      practical ceiling for this project. Remaining useful work is
-      verification, not more search: confirm the final submission's
-      format/reproducibility (see the polish checklist offered
-      2026-08-24: SampleSubmission.csv format match, train/test
-      categorical-dtype code consistency, prediction sanity checks,
-      full-rules re-read, full-training-data confirmation), and,
-      per the rules, select the 2 submissions to be judged on the
-      private leaderboard before the challenge closes.
+- [x] Revalidate location handling against the current (tree/stacking)
+      pipeline — done 2026-08-24
+      (`notebooks/12_location_handling_revalidation.ipynb`): the
+      lat/long-drop decision had only ever been tested against logistic
+      regression. `district` (parsed location, kept alongside raw
+      lat/long) wins for the current pipeline, reversing the LR-era
+      "combining them cancels the gain" finding. Adopted — small
+      (+0.0013 Final Score) but real. Uncovered and fixed a real bug in
+      the process: `cast_categorical_dtype` let `train`/`test` infer
+      independent category sets, which broke `python -m src.train` the
+      moment a column (`district`) had non-overlapping train/test
+      values. New default: Final Score 0.8040 (up from 0.8027). Full
+      detail in Progress log.
+      **Correction to an earlier version of this note**, twice over:
+      (1) it previously claimed Final Score ~0.803 was near this
+      project's ceiling — wrong, disproven by the user's leaderboard
+      check (top public score 0.8647 vs. this project's 0.8061, using
+      the same competition-provided data) that prompted this
+      revalidation and found a real, previously-unquestioned
+      methodological gap. (2) it also suggested an external data join
+      (health-facility distance, historical malaria incidence by
+      district) as a next lever — that is against
+      `docs/competition_rules.txt` (*"You may use only the datasets
+      provided for this challenge"*), a disqualification risk, not a
+      modeling tradeoff; ruled out entirely, not attempted, remains
+      ruled out.
+- [ ] **Next for more score**: the location-handling gap shows this
+      project's own past decisions can still be worth re-examining
+      against the *current* pipeline, not just new techniques — worth
+      keeping in mind before declaring anything else "settled". Two
+      concrete follow-ups this notebook's own finding suggests: (1) the
+      original age×zone interaction idea, deprioritized early on with
+      the reasoning "trees capture interactions automatically" — that
+      reasoning held for age×climate (notebook 08) but just failed for
+      raw lat/long-as-signal-trees-extrapolate-differently, so it's
+      worth a direct re-test rather than continued deprioritization on
+      the same unverified assumption; (2) whether other geography-linked
+      columns (`elevation`, `slope`, `ndvi_30d`/`ndvi_90d`) interact with
+      `district` the way lat/long turned out to. Both are testable with
+      data already in bounds. Still ruled out: external data (rules),
+      and the previously-tried local-books ideas that already failed
+      their gate (AdaBoost, meta-model tuning, feature engineering
+      hypotheses 1 and 2) or were judged low-probability without being
+      tried (feature selection, PCA) — no new evidence has appeared to
+      revisit those specifically.
+- [ ] Fourth leaderboard submission, to check whether the location-fix
+      gain (+0.0013 Final Score locally) and the bug fix (which changes
+      test-set predictions, not just CV numbers) show up publicly as
+      expected, and how far the ~144th-place gap has closed, if at all.

@@ -19,6 +19,7 @@ from src.data import load_raw_data, save_output
 from src.evaluate import cross_validate_grouped_stacked
 from src.features import (
     add_date_features,
+    add_district,
     cast_categorical_dtype,
     select_feature_columns,
 )
@@ -33,14 +34,14 @@ from src.model import (
 
 def main() -> None:
     train, test = load_raw_data()
-    train = add_date_features(train)
-    test = add_date_features(test)
+    train = add_district(add_date_features(train))
+    test = add_district(add_date_features(test))
 
     categorical_features, numeric_features = select_feature_columns(
         train, exclude=NON_FEATURE_COLS + DROPPED_FEATURES
     )
     train = cast_categorical_dtype(train, categorical_features)
-    test = cast_categorical_dtype(test, categorical_features)
+    test = cast_categorical_dtype(test, categorical_features, reference=train)
 
     X = train[categorical_features + numeric_features]
     y = train[TARGET]

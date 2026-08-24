@@ -162,7 +162,15 @@ live in `C:\Users\alher\Desktop\Libros`.
 - **CatBoost docs — "Categorical features"**
   (https://catboost.ai/docs/en/concepts/algorithm-main-stages_cat-to-numberic)
   Why: no local book covers CatBoost; source of record for
-  `build_catboost_baseline`'s `cat_features` usage.
+  `build_catboost_baseline`'s `cat_features` usage. Also the source of
+  record for `src/features.py::cast_categorical_dtype`'s `UNKNOWN`
+  string-sentinel fix (2026-08-24): CatBoost's `cat_features` rejects
+  NaN outright (`"NaN values should be converted to string"`), unlike
+  XGBoost/LightGBM which tolerate it — found when adopting `district`
+  (see notebook 12/Progress log) exposed a train/test category mismatch
+  bug that a first fix (mapping unseen test categories to NaN) solved
+  for XGBoost but broke for CatBoost; a string sentinel works for all
+  three.
 
 ## Comparable projects
 

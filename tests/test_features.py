@@ -3,7 +3,9 @@
 import pandas as pd
 
 from src.features import (
+    UNKNOWN_CATEGORY,
     add_date_features,
+    add_district,
     cast_categorical_dtype,
     select_feature_columns,
 )
@@ -32,6 +34,32 @@ def test_add_date_features_does_not_mutate_input():
 
     assert "day_of_year" not in df.columns
     assert df["deathdate"].iloc[0] == "2007-01-01"
+
+
+def test_add_district_extracts_token_before_country_and_region():
+    df = pd.DataFrame(
+        {"location": ["Kabila, Kasonga, Kikuube, Western Region, Uganda"]}
+    )
+
+    out = add_district(df)
+
+    assert out["district"].tolist() == ["Kikuube"]
+
+
+def test_add_district_handles_no_trailing_region_token():
+    df = pd.DataFrame({"location": ["Iganga Town, Iganga, Uganda"]})
+
+    out = add_district(df)
+
+    assert out["district"].tolist() == ["Iganga"]
+
+
+def test_add_district_does_not_mutate_input():
+    df = pd.DataFrame({"location": ["Iganga, Uganda"]})
+
+    add_district(df)
+
+    assert "district" not in df.columns
 
 
 def test_select_feature_columns_splits_by_dtype_and_excludes():
@@ -96,3 +124,36 @@ def test_cast_categorical_dtype_empty_list_is_noop():
     out = cast_categorical_dtype(df, [])
 
     assert not isinstance(out["zone"].dtype, pd.CategoricalDtype)
+
+
+def test_cast_categorical_dtype_reference_maps_unseen_values_to_unknown():
+    train_df = pd.DataFrame({"district": ["Iganga", "Mayuge"]})
+    test_df = pd.DataFrame({"district": ["Iganga", "Kalangala"]})
+
+    train_out = cast_categorical_dtype(train_df, ["district"])
+    test_out = cast_categorical_dtype(test_df, ["district"], reference=train_out)
+
+    assert test_out["district"].iloc[0] == "Iganga"
+    assert test_out["district"].iloc[1] == UNKNOWN_CATEGORY
+    assert list(test_out["district"].cat.categories) == list(
+        train_out["district"].cat.categories
+    )
+
+
+def test_cast_categorical_dtype_always_includes_unknown_category():
+    df = pd.DataFrame({"zone": ["Rural", "Peri_urban"]})
+
+    out = cast_categorical_dtype(df, ["zone"])
+
+    assert UNKNOWN_CATEGORY in out["zone"].cat.categories
+    assert (out["zone"] == UNKNOWN_CATEGORY).sum() == 0
+
+
+def test_cast_categorical_dtype_reference_keeps_known_values_unchanged():
+    train_df = pd.DataFrame({"zone": ["Rural", "Peri_urban"]})
+    test_df = pd.DataFrame({"zone": ["Peri_urban", "Rural"]})
+
+    train_out = cast_categorical_dtype(train_df, ["zone"])
+    test_out = cast_categorical_dtype(test_df, ["zone"], reference=train_out)
+
+    assert test_out["zone"].tolist() == ["Peri_urban", "Rural"]

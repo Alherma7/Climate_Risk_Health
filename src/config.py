@@ -30,18 +30,22 @@ SUBMISSION_PROBA_COL = "TargetRAUC"
 NON_FEATURE_COLS = [ID_COL, TARGET, DATE_COL, GROUP_COL]
 
 # Features dropped from the default pipeline after validation.
-# latitude/longitude: dropping them beats keeping them raw under
-# GroupKFold-by-location (Final Score 0.754 vs. 0.735) and beats a
-# coarse "district" alternative too (see
-# notebooks/02_location_handling_validation.ipynb, 2026-08-23,
-# confirmed with the user). Also matches the Zindi starter notebook's
-# own baseline (notebooks/00_starter_reference.ipynb), which drops the
-# same two columns.
+# latitude/longitude: originally dropped for the logistic regression
+# baseline (notebooks/02_location_handling_validation.ipynb, 2026-08-23)
+# -- dropping them beat keeping them raw or combining with a coarse
+# "district" alternative. SUPERSEDED 2026-08-24
+# (notebooks/12_location_handling_revalidation.ipynb): that decision was
+# never re-tested after XGBoost/LightGBM/CatBoost + stacking became the
+# default (notebooks/03, 09). Re-run against the current pipeline: raw
+# lat/long alone still loses, but lat/long + `district` together (see
+# features.py::add_district) win, reversing the earlier LR-era "combined
+# cancels out" finding. latitude/longitude are therefore back in the
+# feature set; only hot_days_30d stays dropped.
 # hot_days_30d: constant column (always 0) confirmed in EDA
 # (notebooks/01_eda_signal_ranking.ipynb) and confirmed as an exact
 # no-op on CV score when dropped (notebooks/04_feature_engineering_batch.ipynb,
 # 2026-08-23) -- zero variance, a tree can never split on it.
-DROPPED_FEATURES = ["latitude", "longitude", "hot_days_30d"]
+DROPPED_FEATURES = ["hot_days_30d"]
 
 RANDOM_STATE = 42
 CV_FOLDS = 5
