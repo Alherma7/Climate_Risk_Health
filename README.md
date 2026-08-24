@@ -664,6 +664,45 @@ Run tests:
   whether any disclosure or corrective action is warranted (e.g. not
   selecting either of those two submissions as 1 of the 2 the private
   leaderboard judges) is the user's call, not something decided here.
+- **2026-08-24** — User asked to research comparable projects for ideas
+  to close the AUC gap to the leaderboard leader (~0.10, vs. ~0.03 on
+  F1 — a ranking/generalization problem specifically). This
+  competition's own discussion board had no useful technical content.
+  Reviewed NVIDIA's "Kaggle Grandmasters Playbook" (7 tabular-data
+  techniques) and a public winning Zindi solution (Busara Mental Health
+  Challenge) — logged in `RESOURCES.md`'s new "Comparable projects"
+  section (previously empty). The Busara repo was less rigorous than
+  this project's own pipeline (no CV, hand-tuned threshold — exactly
+  what this project's rules forbid) and had nothing to adopt. The
+  Playbook surfaced pseudo-labeling as the most promising untried
+  lever, motivating a fresh look at Hearty Ch. 5 "Semi-Supervised
+  Learning" (self-training), tested in
+  `notebooks/14_pseudo_labeling.ipynb`: fit the ensemble on a fold's
+  training locations, pseudo-label confident predictions on the
+  held-out fold's *features* (simulating the real unseen-test-locations
+  scenario inside the existing `GroupKFold` harness), refit on the
+  augmented set, score on the held-out fold's true labels.
+
+  | variant | F1 | AUC | Final Score | vs. baseline | pseudo-labeled/fold |
+  |---|---|---|---|---|---|
+  | Baseline (current default) | 0.8033 | 0.7946 | 0.7998 | — | — |
+  | Self-training, t=0.9 | 0.8018 | 0.7946 | 0.7989 | F1 -0.0015, no win | 0-7 (~0.5%) |
+  | Self-training, t=0.75 | 0.8041 | 0.7818 | 0.7952 | F1 +0.0008, AUC -0.0127, no win | ~310-340 (~51%) |
+
+  **No win at either threshold, and instructively so.** `t=0.9` barely
+  pseudo-labeled anything — the model is markedly *less* confident on
+  held-out (spatially shifted) locations than in-distribution, so a
+  strict confidence bar starves the technique of material right where
+  it's most needed. `t=0.75` had real volume but hurt AUC more than any
+  other single experiment in this project (-0.0127): pseudo-labels at
+  that confidence level are wrong often enough to inject real noise,
+  and that noise specifically corrupts probability ranking, not just
+  hard classification. **Root-cause takeaway**: this project's actual
+  problem is the model being *insufficiently* confident on unseen
+  locations — the opposite of what self-training needs to bootstrap
+  from, so it was a poor mechanistic fit here regardless of tuning.
+  Not adopted; no changes to `src/`. Current default unchanged
+  (Final Score 0.7998).
 
 ## Next steps
 
@@ -853,3 +892,23 @@ Run tests:
       warranted for the 3rd/4th submissions given
       `docs/competition_rules.txt`'s code-review and disqualification
       provisions — not something to decide unilaterally here.
+- [x] Research comparable projects for AUC-improvement ideas — done
+      2026-08-24: NVIDIA Kaggle Grandmasters Playbook + Busara Zindi
+      repo reviewed (`RESOURCES.md`), pseudo-labeling tried
+      (`notebooks/14_pseudo_labeling.ipynb`), no win at either
+      confidence threshold tested (0.9, 0.75) — informative root cause
+      found (model under-confident on unseen locations, the opposite of
+      what self-training needs). Not adopted. Still untried from the
+      same Playbook review: hill-climbing ensemble weights (alternative
+      to the trained-LR stacking meta-model), seed ensembling (cheap
+      variance reduction) — neither chosen yet, still open options.
+- [ ] **AUC gap remains the project's biggest lever** (~0.10 to the
+      leaderboard leader vs. ~0.03 on F1) and pseudo-labeling's
+      root-cause finding sharpens what's needed: something that helps
+      the model become *better calibrated/more confident* on unseen
+      locations, not something that assumes confidence it doesn't have.
+      Hill-climbing ensemble weights and seed ensembling remain
+      untried candidates from the same research round; neither
+      specifically targets under-confidence on unseen locations the way
+      pseudo-labeling was meant to, so treat them as lower-priority
+      unless a more targeted idea doesn't materialize.

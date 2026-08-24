@@ -235,3 +235,12 @@ live in `C:\Users\alher\Desktop\Libros`.
   method) not used -- self-training's simplicity fits a first attempt
   better, and per this project's validate-before-adopting rule, only
   worth reaching for CPLE if plain self-training under-delivers.
+  Result (`notebooks/14_pseudo_labeling.ipynb`, 2026-08-24): no win at
+  either confidence threshold tested (0.9: too strict, ~0.5% of rows
+  pseudo-labeled, marginal regression; 0.75: real volume (~51%) but AUC
+  -0.0127, the project's largest single-experiment AUC hit -- lenient
+  pseudo-labels were wrong often enough to corrupt calibration). Root
+  cause: this project's actual problem is *insufficient* model
+  confidence on unseen locations, which is the opposite of what
+  self-training needs to bootstrap from -- so plain self-training was a
+  poor mechanistic fit here, CPLE not attempted. Not adopted.
