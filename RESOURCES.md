@@ -188,5 +188,50 @@ live in `C:\Users\alher\Desktop\Libros`.
 
 ## Comparable projects
 
-- *(none logged yet — add here once a public Zindi/Kaggle solution for a
-  comparable mortality/climate risk problem is reviewed)*
+- **NVIDIA, "The Kaggle Grandmasters Playbook: 7 Battle-Tested Modeling
+  Techniques for Tabular Data"**
+  (https://developer.nvidia.com/blog/the-kaggle-grandmasters-playbook-7-battle-tested-modeling-techniques-for-tabular-data/)
+  Why: reviewed 2026-08-24 while investigating the ~0.06 Final Score gap
+  to the leaderboard leader (AUC gap specifically ~0.10, much larger
+  than the F1 gap ~0.03 -- pointed at a ranking/generalization problem,
+  not a classification-accuracy one). This project's own competition
+  had no useful public solutions to review (see below), but this
+  writeup's 7 techniques mapped cleanly against what's already been
+  tried here: diverse baselines (done, notebook 03), stacking with OOF
+  features (done, notebook 09, this project's largest single win),
+  full-data retraining (already done in `fit_stacking_ensemble`) — vs.
+  what hadn't been: **pseudo-labeling on unlabeled data** (motivated a
+  fresh look at Hearty Ch. 5 "Semi-Supervised Learning", already in the
+  local library but never cited before; directly targets this
+  project's central generalization problem -- unseen test locations --
+  by letting the model see the *feature* distribution of
+  `data/raw/Test.csv`, which is one of this competition's own provided
+  files, not external data), hill-climbing ensemble weights (an
+  alternative to the trained-LR stacking meta-model, not yet tried),
+  and seed ensembling (cheap variance reduction across random
+  initializations, not yet tried).
+
+- **GitHub: Neshmwaniki/zindi_busara — winning solution, Busara Mental
+  Health Challenge (Zindi)** (https://github.com/Neshmwaniki/zindi_busara)
+  Why: checked 2026-08-24 as a candidate comparable Zindi health-domain
+  solution. Reviewed `busara_final.py` directly: no cross-validation,
+  no explicit class-imbalance handling, and a hand-tuned probability
+  threshold (0.5-0.6 treated as positive) -- notably, exactly the kind
+  of threshold manipulation this project's own competition explicitly
+  forbids (see README Progress log, 2026-08-24 retraction). Logged as
+  reviewed-but-not-useful: less rigorous than this project's own
+  pipeline, no technique worth adopting from it.
+
+- **Hearty, *Advanced Machine Learning with Python***, Ch. 5
+  "Semi-Supervised Learning" (self-training, Contrastive Pessimistic
+  Likelihood Estimation)
+  Why: source for the pseudo-labeling experiment motivated by the
+  Kaggle Grandmasters Playbook review above (2026-08-24) — self-training
+  is the book's simplest semi-supervised technique and the direct match
+  for this project's use case: iteratively adding confidently-predicted
+  `Test.csv` rows (features only, using the competition's own provided
+  file) to the training set to help the model adapt to the test
+  distribution's unseen locations. CPLE (the book's more advanced
+  method) not used -- self-training's simplicity fits a first attempt
+  better, and per this project's validate-before-adopting rule, only
+  worth reaching for CPLE if plain self-training under-delivers.
