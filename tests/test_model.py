@@ -1,18 +1,20 @@
 """Tests for src/model.py.
 
-`predict_ensemble` and `predict_stacked` are tested: they're the
-deterministic pieces of plumbing in this module (averaging/blending +
-thresholding on known inputs). The `build_*` functions and
-`fit_stacking_ensemble` (which fits real models via GroupKFold) just wire
-hyperparameters or a CV loop around a constructor and are covered by the
-evaluation metric / notebooks, not unit tests (see
-structuring-ml-projects: don't unit-test model quality itself).
+`predict_ensemble`, `predict_stacked`, and `select_optimal_threshold`
+are tested: they're the deterministic pieces of plumbing in this module
+(averaging/blending, thresholding, and threshold selection on known
+inputs). The `build_*` functions and `fit_stacking_ensemble` (which fit
+real models via GroupKFold) just wire hyperparameters or a CV loop
+around a constructor and are covered by the evaluation metric /
+notebooks, not unit tests (see structuring-ml-projects: don't
+unit-test model quality itself).
 """
 
 import numpy as np
 import pytest
+from sklearn.metrics import f1_score
 
-from src.model import predict_ensemble, predict_stacked
+from src.model import predict_ensemble, predict_stacked, select_optimal_threshold
 
 
 class _FakeModel:
@@ -80,3 +82,35 @@ def test_predict_stacked_uses_meta_models_own_probability():
 
     assert proba.tolist() == [0.1, 0.9]
     assert label.tolist() == [0, 1]
+
+
+def test_predict_stacked_uses_given_threshold_instead_of_point_five():
+    base_models = [_FakeModel([0.8, 0.2])]
+    meta_model = _FakeMetaModel([0.3, 0.3])
+
+    label, proba = predict_stacked(base_models, meta_model, X=None, threshold=0.2)
+
+    assert label.tolist() == [1, 1]
+
+
+def test_select_optimal_threshold_finds_a_perfectly_separating_threshold():
+    y_true = np.array([0, 0, 1, 1])
+    y_proba = np.array([0.1, 0.2, 0.8, 0.9])
+
+    threshold = select_optimal_threshold(y_true, y_proba)
+    label = (y_proba >= threshold).astype(int)
+
+    assert f1_score(y_true, label) == 1.0
+
+
+def test_select_optimal_threshold_beats_point_five_when_it_is_suboptimal():
+    # All 3 positives score just under 0.5; a fixed 0.5 threshold misses
+    # all of them (F1=0), but a lower threshold recovers them perfectly.
+    y_true = np.array([0, 0, 1, 1, 1])
+    y_proba = np.array([0.1, 0.2, 0.45, 0.46, 0.47])
+
+    threshold = select_optimal_threshold(y_true, y_proba)
+    label = (y_proba >= threshold).astype(int)
+
+    assert f1_score(y_true, label) == 1.0
+    assert threshold < 0.45

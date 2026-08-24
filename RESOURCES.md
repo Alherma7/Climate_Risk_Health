@@ -24,7 +24,13 @@ live in `C:\Users\alher\Desktop\Libros`.
   validated experiment against the logistic regression baseline. The
   Ensemble Learning chapter's voting-classifier concept also backs the
   equal-weight probability averaging tested in
-  `notebooks/07_ensemble.ipynb`.
+  `notebooks/07_ensemble.ipynb`. Ch. 3's precision/recall tradeoff is
+  also the direct source for `src/model.py::select_optimal_threshold`
+  (`notebooks/10_threshold_tuning.ipynb`, 2026-08-24): every prediction
+  function had hardcoded a 0.5 decision threshold, never tuned despite
+  F1 (60% of the metric) being threshold-dependent on a 65/35 imbalanced
+  target. Tuning it (via nested-CV out-of-fold selection, to avoid
+  test-set leakage) won: F1 +0.0040, AUC unchanged as expected.
 
 - **Richert & Coelho, *Building Machine Learning Systems with Python***,
   Ch. 2 "Classifying with Real-world Examples" (cross-validation) and

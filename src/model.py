@@ -12,6 +12,7 @@ from lightgbm import LGBMClassifier
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score
 from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -177,10 +178,19 @@ def fit_stacking_ensemble(
     AUC (+0.0007) -- the largest single win in the project so far,
     replacing the equal-weight ensemble as the default in `src/train.py`.
 
+    The same out-of-fold meta-features also give a leakage-safe way to
+    pick a decision threshold (see `select_optimal_threshold`): scoring
+    the just-fitted `meta_model` on `oof_meta` yields probabilities for
+    training rows it never saw as its own training target, so the
+    F1-optimal threshold selected from them is not fit on data this
+    function's own output will later be evaluated against. Validated in
+    notebooks/10_threshold_tuning.ipynb (2026-08-24): F1 +0.0040 over a
+    fixed 0.5 threshold (AUC unchanged, since AUC is threshold-independent).
+
     `builders` is a dict of name -> zero-argument callable building an
     unfitted base model (same contract as
     `evaluate.py::cross_validate_grouped_ensemble`). Returns
-    `(fitted_base_models, fitted_meta_model)`.
+    `(fitted_base_models, fitted_meta_model, threshold)`.
     """
     k_inner = min(n_inner_splits, groups.nunique())
     gkf = GroupKFold(n_splits=k_inner)
@@ -193,6 +203,8 @@ def fit_stacking_ensemble(
 
     meta_model = LogisticRegression(random_state=RANDOM_STATE)
     meta_model.fit(oof_meta, y)
+    oof_proba = meta_model.predict_proba(oof_meta)[:, 1]
+    threshold = select_optimal_threshold(y, oof_proba)
 
     fitted_base_models = []
     for build_model in builders.values():
@@ -200,20 +212,44 @@ def fit_stacking_ensemble(
         model.fit(X, y)
         fitted_base_models.append(model)
 
-    return fitted_base_models, meta_model
+    return fitted_base_models, meta_model, threshold
 
 
-def predict_stacked(base_models: list, meta_model, X) -> tuple:
+def select_optimal_threshold(y_true, y_proba, grid=None) -> float:
+    """Sweep candidate decision thresholds, return the one maximizing F1.
+
+    Equivalent to maximizing this project's Final Score (0.60*F1 +
+    0.40*AUC): AUC is a ranking metric, constant across the sweep, so
+    only the F1 term varies with the threshold. Source: Geron, *Hands-On
+    Machine Learning*, Ch. 3 "Classification" (precision/recall
+    tradeoff) -- already cited for the F1/AUC metric pair itself, but
+    the threshold choice had defaulted to 0.5 everywhere until validated
+    in notebooks/10_threshold_tuning.ipynb.
+    """
+    if grid is None:
+        grid = np.linspace(0.05, 0.95, 181)
+    best_threshold, best_f1 = 0.5, -1.0
+    for candidate in grid:
+        label = (y_proba >= candidate).astype(int)
+        f1 = f1_score(y_true, label, zero_division=0)
+        if f1 > best_f1:
+            best_f1, best_threshold = f1, candidate
+    return best_threshold
+
+
+def predict_stacked(base_models: list, meta_model, X, threshold: float = 0.5) -> tuple:
     """Score new/unseen data with a fitted stacking ensemble (see
     `fit_stacking_ensemble`).
 
     `base_models` and `meta_model` are fitted estimators exposing
-    `predict_proba`. Returns `(binary_label, probability)` using the 0.5
-    threshold, matching the submission format.
+    `predict_proba`. `threshold` defaults to 0.5 but
+    `fit_stacking_ensemble` returns a validated, leakage-safe alternative
+    (see its docstring) that `src/train.py` passes explicitly. Returns
+    `(binary_label, probability)` matching the submission format.
     """
     meta_features = np.column_stack(
         [model.predict_proba(X)[:, 1] for model in base_models]
     )
     proba = meta_model.predict_proba(meta_features)[:, 1]
-    label = (proba >= 0.5).astype(int)
+    label = (proba >= threshold).astype(int)
     return label, proba

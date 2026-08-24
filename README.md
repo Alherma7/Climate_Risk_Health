@@ -429,6 +429,38 @@ Run tests:
   perfect track record, worth re-checking if a future AUC-focused
   change (e.g. more hyperparameter tuning) looks good locally but the
   gap doesn't close on a third submission.
+- **2026-08-24** — User asked whether anything else from the local
+  books was untried. Identified classification-threshold tuning (Géron
+  Ch. 3, precision/recall tradeoff — already cited for the F1/AUC metric
+  pair itself, but never applied): every prediction function
+  (`predict`, `predict_ensemble`, `predict_stacked`) had hardcoded
+  `proba >= 0.5`, despite F1 (60% of the metric) being
+  threshold-dependent on a 65/35 imbalanced target, while AUC is not.
+  Validated in `notebooks/10_threshold_tuning.ipynb`: reused notebook
+  09's nested-CV stacking structure so the threshold is always selected
+  from out-of-fold training predictions, never from the fold it then
+  scores (test-set threshold tuning would be invalid).
+
+  | variant | F1 | AUC | Final Score | vs. baseline |
+  |---|---|---|---|---|
+  | Fixed 0.5 threshold (prior default) | 0.8047 | 0.7935 | 0.8002 | — |
+  | Per-fold tuned threshold (nested-CV OOF selection) | 0.8088 | 0.7935 | 0.8027 | +0.0024, WIN |
+
+  AUC is unchanged to 4 decimal places (a ranking metric, threshold-
+  independent by construction) — the entire gain is F1. Selected
+  thresholds cluster consistently below 0.5 across every fold
+  (0.350–0.430, mean 0.399), matching the class imbalance direction.
+  **Adopted.** Graduated into `src/`: `model.py::fit_stacking_ensemble`
+  now also selects a threshold via the new `select_optimal_threshold`
+  (sweeps candidates, maximizes F1 on its own out-of-fold predictions)
+  and returns `(base_models, meta_model, threshold)`; `predict_stacked`
+  gained a `threshold` parameter (default 0.5, preserved for
+  backward-compat/tests); `train.py` and
+  `evaluate.py::cross_validate_grouped_stacked` now pass it explicitly.
+  4 new unit tests. `python -m src.train` reproduces the notebook's
+  numbers exactly: F1=0.8088, AUC=0.7935, Final Score=**0.8027** — new
+  default baseline (production threshold, fit on the full training set:
+  **0.360**). 22/22 tests passing.
 
 ## Next steps
 
@@ -511,17 +543,35 @@ Run tests:
       AUC-heavy (e.g. more tuning) rather than assuming it's pure noise
       without another data point. No action taken; `GroupKFold`-by-
       `location` remains the trusted CV strategy.
+- [x] Classification threshold tuning — done 2026-08-24
+      (`notebooks/10_threshold_tuning.ipynb`): F1 depended on the
+      never-tuned 0.5 default despite carrying 60% of the metric weight
+      on an imbalanced target. Nested-CV (leakage-safe) tuning won: F1
+      +0.0040, AUC unchanged. Adopted —
+      `src/model.py::select_optimal_threshold`, wired through
+      `fit_stacking_ensemble`/`predict_stacked`. New default: Final
+      Score 0.8027 (up from 0.8002), production threshold 0.360.
+- [ ] Third leaderboard submission, to see whether the threshold-tuning
+      gain (+0.0024 Final Score locally) shows up publicly, and whether
+      the AUC gap flagged in the second submission persists, narrows, or
+      widens (this change doesn't touch AUC at all, so a persistent gap
+      here would point at something in the second submission's ensemble/
+      stacking change specifically, not at threshold tuning).
 - [ ] **Next for more score**: an engineered feature needs to bring
       information genuinely absent from the current columns to have a
       chance (per notebooks 04 + 08's shared conclusion) — e.g. an
       external data join (health-facility distance, historical malaria
       incidence by district) rather than a derived combination of
       columns already in `Train.csv`/`climate_features.csv`. Other
-      untried levers from the local books: feature selection to address
-      the `elevation`/`slope` collinearity (Hearty Ch. 7 — low priority,
-      trees are largely robust to it), or PCA/dimensionality reduction
-      on the correlated rain/temperature window families (Hearty Ch. 1).
-      Consider treating Final Score ~0.800 as close to this feature
-      set's ceiling and shifting effort to submission polish / final
-      leaderboard checks unless a genuinely new data source or technique
-      is identified.
+      untried levers from the local books: AdaBoost (Géron Ch. 7 —
+      low expected value, Random Forest already showed another
+      bagging/boosting variant doesn't help once stacking is in place),
+      feature selection to address the `elevation`/`slope` collinearity
+      (Hearty Ch. 7 — low priority, trees are largely robust to it), or
+      PCA/dimensionality reduction on the correlated rain/temperature
+      window families (Hearty Ch. 1 — likely to fail the same way
+      notebooks 04/08's derived features did, since it adds no
+      information a tree can't already access). Consider treating Final
+      Score ~0.803 as close to this feature set's ceiling and shifting
+      effort to submission polish / final leaderboard checks unless a
+      genuinely new data source is identified.

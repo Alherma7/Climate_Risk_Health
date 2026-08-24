@@ -131,12 +131,14 @@ def cross_validate_grouped_stacked(
     for fold, (train_idx, val_idx) in enumerate(
         gkf.split(X, y, groups=groups)
     ):
-        base_models, meta_model = fit_stacking_ensemble(
+        base_models, meta_model, threshold = fit_stacking_ensemble(
             builders, X.iloc[train_idx], y.iloc[train_idx], groups.iloc[train_idx]
         )
 
         y_val = y.iloc[val_idx]
-        label, proba = predict_stacked(base_models, meta_model, X.iloc[val_idx])
+        label, proba = predict_stacked(
+            base_models, meta_model, X.iloc[val_idx], threshold
+        )
 
         scores = combined_score(y_val, label, proba)
         scores["fold"] = fold
