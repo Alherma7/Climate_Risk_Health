@@ -587,6 +587,25 @@ Run tests:
   from the original EDA); `ndvi_30d_dev_district` is the clearest loss.
   **Not adopted; no changes to `src/`.** Current default pipeline
   unchanged: `district` + raw lat/long, Final Score 0.8040.
+- **2026-08-24** — Fourth Zindi leaderboard submission (district +
+  lat/long pipeline, `outputs/submission.csv`, after the
+  `cast_categorical_dtype` bug fix). Public score **0.8065**
+  (F1=0.8240, AUC=0.7801; 0.60*0.8240 + 0.40*0.7801 = 0.8065, formula
+  confirmed exact again). **F1 is bit-for-bit identical to the third
+  submission's 0.824034334**; AUC moved only +0.00098 (0.779132 to
+  0.780112). Local CV predicted a real, if modest, gain (+0.0013 Final
+  Score) from this change — essentially none of it is visible in this
+  public score. Not treated as a red flag: the public leaderboard is
+  only ~20-30% of the test set (per `docs/competition_rules.txt`), so a
+  +0.0013 local gain measured over 5 full folds of ~3,146 rows can
+  easily land within sampling noise on a ~200-300-row public slice,
+  including landing on the *exact same* predicted-positive set (hence
+  identical F1) while probabilities shift just enough to move AUC a
+  hair. This is a real limit of what a small, genuinely-validated
+  change can be expected to show on the public leaderboard specifically
+  — the private leaderboard (the other 70-80% of test, revealed at
+  challenge close) is a more reliable judge of small local-CV gains
+  than any single public submission. No action taken.
 
 ## Next steps
 
@@ -738,10 +757,12 @@ Run tests:
       the hard gate. `slope_dev_district`/`ndvi_30d_dev_district` lose
       outright. No changes to `src/`; default pipeline unchanged
       (Final Score 0.8040). Full detail in Progress log.
-- [ ] Fourth leaderboard submission, to check whether the location-fix
-      gain (+0.0013 Final Score locally) and the bug fix (which changes
-      test-set predictions, not just CV numbers) show up publicly as
-      expected, and how far the ~144th-place gap has closed, if at all.
+- [x] Fourth leaderboard submission — done 2026-08-24. Public **0.8065**
+      (F1=0.8240, identical to submission 3; AUC=0.7801, +0.00098). The
+      local +0.0013 Final Score gain essentially didn't register
+      publicly — attributed to public-leaderboard sample-size noise
+      (~20-30% of test), not a sign the change is wrong. See Progress
+      log for full reasoning.
 - [ ] **Next for more score**: with age×zone and the geo-deviation
       follow-ups now also tried, this round's concrete, source-grounded
       ideas are exhausted again. `elevation_dev_district`'s near-miss
