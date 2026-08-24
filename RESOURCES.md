@@ -61,6 +61,32 @@ live in `C:\Users\alher\Desktop\Libros`.
   climate variables, feature selection before tuning) to evaluate against
   the baseline once EDA is complete.
 
+- **Hearty, *Advanced Machine Learning with Python***, Ch. 8 "Ensemble
+  Methods" — "Using random forests" (p.205) and "Using stacking
+  ensembles" (p.215)
+  Why: source for two candidate next-round experiments in
+  `notebooks/09_random_forest_and_stacking.ipynb` — (1) Random Forest as
+  a bagging-based model, structurally decorrelated from the three
+  boosting models already in the ensemble ("perhaps the most successful
+  ensemble technique used by competitive data scientists... randomness
+  ... [gives] the forest diverse trees"), worth testing both standalone
+  and as a 4th ensemble member; (2) a trained stacking/blending
+  meta-model as an alternative to the equal-weight average in
+  `predict_ensemble`, on the book's point that stacking can outperform
+  simple voting/averaging by learning blend weights instead of fixing
+  them at 1/n. Complements Richert & Coelho Ch. 8 (already cited above),
+  which motivated evaluating stacking in `notebooks/07_ensemble.ipynb`
+  but was skipped there in favor of equal-weight averaging specifically
+  to avoid the leakage risk of fitting blend weights without a nested
+  CV — `notebooks/09_random_forest_and_stacking.ipynb` revisits it with
+  a proper nested-CV stacking procedure (inner GroupKFold to generate
+  out-of-fold base-model predictions for the meta-model's own training
+  data). Result: Random Forest won standalone but not as a 4th
+  ensemble/stacking member (not adopted); the stacking meta-model itself
+  won clearly (+0.0095 Final Score over equal-weight averaging) and is
+  now the default in `src/model.py::fit_stacking_ensemble` /
+  `src/train.py` (2026-08-24).
+
 ## Papers
 
 - **Bergstra & Bengio, "Random Search for Hyper-Parameter Optimization"

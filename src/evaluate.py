@@ -16,7 +16,7 @@ from src.config import (
     METRIC_WEIGHT_F1,
     RANDOM_STATE,
 )
-from src.model import predict_ensemble
+from src.model import fit_stacking_ensemble, predict_ensemble, predict_stacked
 
 
 def combined_score(y_true, y_pred_label, y_pred_proba) -> dict:
@@ -102,6 +102,41 @@ def cross_validate_grouped_ensemble(
 
         y_val = y.iloc[val_idx]
         label, proba = predict_ensemble(models, X.iloc[val_idx])
+
+        scores = combined_score(y_val, label, proba)
+        scores["fold"] = fold
+        rows.append(scores)
+
+    return pd.DataFrame(rows)
+
+
+def cross_validate_grouped_stacked(
+    builders: dict,
+    X: pd.DataFrame,
+    y: pd.Series,
+    groups: pd.Series,
+    n_splits: int = CV_FOLDS,
+) -> pd.DataFrame:
+    """Nested Group K-Fold cross-validation for a stacking ensemble.
+
+    Outer `GroupKFold` for evaluation, same `GROUP_COL`-by-location
+    rationale as `cross_validate_grouped`. Each fold's stacking ensemble
+    is fit with `src/model.py::fit_stacking_ensemble`, which itself runs
+    an inner `GroupKFold` on that fold's training locations so the
+    meta-model never sees a base model's own training predictions.
+    Validated in notebooks/09_random_forest_and_stacking.ipynb.
+    """
+    gkf = GroupKFold(n_splits=n_splits)
+    rows = []
+    for fold, (train_idx, val_idx) in enumerate(
+        gkf.split(X, y, groups=groups)
+    ):
+        base_models, meta_model = fit_stacking_ensemble(
+            builders, X.iloc[train_idx], y.iloc[train_idx], groups.iloc[train_idx]
+        )
+
+        y_val = y.iloc[val_idx]
+        label, proba = predict_stacked(base_models, meta_model, X.iloc[val_idx])
 
         scores = combined_score(y_val, label, proba)
         scores["fold"] = fold

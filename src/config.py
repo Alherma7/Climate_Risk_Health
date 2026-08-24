@@ -46,6 +46,13 @@ DROPPED_FEATURES = ["latitude", "longitude", "hot_days_30d"]
 RANDOM_STATE = 42
 CV_FOLDS = 5
 
+# Stacking meta-model: number of inner GroupKFold splits used to generate
+# out-of-fold base-model predictions the meta-model trains on (see
+# src/model.py::fit_stacking_ensemble). 4, not CV_FOLDS's 5, because the
+# inner split runs on a training fold that already has ~8 fewer locations
+# than the full dataset -- keeps a similar group-per-fold ratio.
+STACKING_INNER_SPLITS = 4
+
 # XGBoost baseline hyperparameters: library-default-ish starting point,
 # not yet tuned (tuning happens after model work is validated, per
 # structuring-ml-projects step 8). Validated as the default model in
@@ -96,6 +103,13 @@ CATBOOST_PARAMS = {
 # the gate (Final Score 0.791 vs. 0.788 for XGBoost alone), with the
 # gain spread across folds, not concentrated in one. User confirmed
 # adopting it despite ~3x training/inference cost (2026-08-23).
+# SUPERSEDED 2026-08-24: a trained stacking meta-model over the same 3
+# base models (src/model.py::fit_stacking_ensemble) beats this
+# equal-weight average on both F1 (+0.0153) and AUC (+0.0007) --
+# notebooks/09_random_forest_and_stacking.ipynb, the largest single win
+# in the project. predict_ensemble is kept for reference/reuse (e.g. as
+# a component test fixture) but is no longer the default in
+# src/train.py.
 
 # Official competition metric: Final Score = 0.60 * F1 + 0.40 * ROC-AUC
 # (see docs/competition_rules.txt and notebooks/00_starter_reference.ipynb).

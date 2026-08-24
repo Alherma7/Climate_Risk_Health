@@ -6,16 +6,24 @@ fresh copy per CV fold.
 """
 
 import numpy as np
+import pandas as pd
 from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from xgboost import XGBClassifier
 
-from src.config import CATBOOST_PARAMS, LIGHTGBM_PARAMS, RANDOM_STATE, XGBOOST_PARAMS
+from src.config import (
+    CATBOOST_PARAMS,
+    LIGHTGBM_PARAMS,
+    RANDOM_STATE,
+    STACKING_INNER_SPLITS,
+    XGBOOST_PARAMS,
+)
 
 
 def build_logistic_regression_baseline(
@@ -144,5 +152,68 @@ def predict_ensemble(models: list, X) -> tuple:
     submission format.
     """
     proba = np.mean([model.predict_proba(X)[:, 1] for model in models], axis=0)
+    label = (proba >= 0.5).astype(int)
+    return label, proba
+
+
+def fit_stacking_ensemble(
+    builders: dict,
+    X: pd.DataFrame,
+    y: pd.Series,
+    groups: pd.Series,
+    n_inner_splits: int = STACKING_INNER_SPLITS,
+) -> tuple:
+    """Fit a stacking ensemble: base models refit on the full data, plus a
+    `LogisticRegression` meta-model trained on out-of-fold base-model
+    predictions from an inner `GroupKFold` (grouped by the same location
+    column as the project's outer CV) so the meta-model never trains on a
+    row a base model has already seen as its own training target.
+
+    Source: Hearty, *Advanced Machine Learning with Python*, Ch. 8 "Using
+    stacking ensembles"; Richert & Coelho, *Building Machine Learning
+    Systems*, Ch. 8 "Stacking". Validated in
+    notebooks/09_random_forest_and_stacking.ipynb (2026-08-24): beats
+    `predict_ensemble`'s equal-weight average on both F1 (+0.0153) and
+    AUC (+0.0007) -- the largest single win in the project so far,
+    replacing the equal-weight ensemble as the default in `src/train.py`.
+
+    `builders` is a dict of name -> zero-argument callable building an
+    unfitted base model (same contract as
+    `evaluate.py::cross_validate_grouped_ensemble`). Returns
+    `(fitted_base_models, fitted_meta_model)`.
+    """
+    k_inner = min(n_inner_splits, groups.nunique())
+    gkf = GroupKFold(n_splits=k_inner)
+    oof_meta = np.zeros((len(X), len(builders)))
+    for train_idx, val_idx in gkf.split(X, y, groups=groups):
+        for j, build_model in enumerate(builders.values()):
+            model = build_model()
+            model.fit(X.iloc[train_idx], y.iloc[train_idx])
+            oof_meta[val_idx, j] = model.predict_proba(X.iloc[val_idx])[:, 1]
+
+    meta_model = LogisticRegression(random_state=RANDOM_STATE)
+    meta_model.fit(oof_meta, y)
+
+    fitted_base_models = []
+    for build_model in builders.values():
+        model = build_model()
+        model.fit(X, y)
+        fitted_base_models.append(model)
+
+    return fitted_base_models, meta_model
+
+
+def predict_stacked(base_models: list, meta_model, X) -> tuple:
+    """Score new/unseen data with a fitted stacking ensemble (see
+    `fit_stacking_ensemble`).
+
+    `base_models` and `meta_model` are fitted estimators exposing
+    `predict_proba`. Returns `(binary_label, probability)` using the 0.5
+    threshold, matching the submission format.
+    """
+    meta_features = np.column_stack(
+        [model.predict_proba(X)[:, 1] for model in base_models]
+    )
+    proba = meta_model.predict_proba(meta_features)[:, 1]
     label = (proba >= 0.5).astype(int)
     return label, proba

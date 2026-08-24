@@ -16,7 +16,7 @@ from src.config import (
     TARGET,
 )
 from src.data import load_raw_data, save_output
-from src.evaluate import cross_validate_grouped_ensemble
+from src.evaluate import cross_validate_grouped_stacked
 from src.features import (
     add_date_features,
     cast_categorical_dtype,
@@ -26,7 +26,8 @@ from src.model import (
     build_catboost_baseline,
     build_lightgbm_baseline,
     build_xgboost_baseline,
-    predict_ensemble,
+    fit_stacking_ensemble,
+    predict_stacked,
 )
 
 
@@ -54,18 +55,14 @@ def main() -> None:
         "catboost": lambda: build_catboost_baseline(categorical_features),
     }
 
-    cv_scores = cross_validate_grouped_ensemble(builders, X, y, groups)
+    cv_scores = cross_validate_grouped_stacked(builders, X, y, groups)
     print(cv_scores)
     print(cv_scores.mean(numeric_only=True))
 
-    models = []
-    for build_model in builders.values():
-        model = build_model()
-        model.fit(X, y)
-        models.append(model)
+    base_models, meta_model = fit_stacking_ensemble(builders, X, y, groups)
 
     X_test = test[categorical_features + numeric_features]
-    label, proba = predict_ensemble(models, X_test)
+    label, proba = predict_stacked(base_models, meta_model, X_test)
 
     submission = pd.DataFrame(
         {

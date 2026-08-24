@@ -373,6 +373,47 @@ Run tests:
   as three negative results; code stays in the notebook, not wired into
   `src/`. Current default remains the 3-model ensemble, Final Score
   0.791.
+- **2026-08-24** — User asked to revisit the local ML books for
+  techniques not yet tried. `RESOURCES.md` gained Hearty, *Advanced
+  Machine Learning with Python*, Ch. 8 "Ensemble Methods" ("Using random
+  forests", "Using stacking ensembles" — both untried so far). Tested in
+  `notebooks/09_random_forest_and_stacking.ipynb`, same `GroupKFold`-
+  by-`location` harness, baselines recomputed in this run:
+
+  | experiment | F1 | AUC | Final Score | vs. its baseline |
+  |---|---|---|---|---|
+  | Random Forest standalone | 0.7909 | 0.7895 | 0.7904 | +0.0022 vs. XGBoost (0.7881), WIN |
+  | 4-model ensemble (+RF, equal-weight) | 0.7889 | 0.7947 | 0.7912 | F1 -0.0004, no win vs. 3-model (0.7908) |
+  | Stacked 3-model (trained LR meta-model) | 0.8047 | 0.7935 | 0.8002 | +0.0095 vs. equal-weight 3-model (0.7908), WIN |
+  | Stacked 4-model (+RF) | 0.8043 | 0.7946 | 0.8004 | F1 -0.0004, no win vs. stacked 3-model |
+
+  **Stacking wins clearly — the largest single win in the project.**
+  Instead of averaging XGBoost/LightGBM/CatBoost probabilities equally
+  (1/3 each), a `LogisticRegression` meta-model is trained on
+  out-of-fold base-model predictions (inner `GroupKFold` on each outer
+  fold's training locations, so the meta-model never sees a base
+  model's own training predictions — proper nested CV, addressing the
+  leakage concern that made `notebooks/07_ensemble.ipynb` choose
+  equal-weight averaging originally). Per-fold meta-model coefficients
+  are qualitatively sensible and stable: CatBoost gets the largest
+  weight in every fold (1.8-2.7), XGBoost and LightGBM smaller and more
+  variable (LightGBM even slightly negative in one fold) — consistent
+  with CatBoost's narrow standalone edge on AUC back in notebook 03,
+  now being explicitly exploited rather than diluted by equal weighting.
+  Random Forest won standalone (a genuinely decorrelated bagging model
+  beating the boosting-only baseline) but adds nothing once stacking is
+  already extracting the boosting models' complementary signal — not
+  adopted, stays in the notebook only. Graduated into `src/`:
+  `model.py` gained `fit_stacking_ensemble` (nested-CV meta-model
+  training) and `predict_stacked` (2 new unit tests, mirroring
+  `predict_ensemble`'s pattern); `evaluate.py` gained
+  `cross_validate_grouped_stacked`; `train.py` now fits/predicts with
+  the stacking ensemble instead of `predict_ensemble`; `config.py`
+  gained `STACKING_INNER_SPLITS = 4`, and its `predict_ensemble` comment
+  is marked superseded (kept for reference/reuse, no longer the
+  default). `python -m src.train` reproduces the notebook's numbers
+  exactly: F1=0.8047, AUC=0.7935, Final Score=**0.8002** — new default
+  baseline. 19/19 tests passing.
 
 ## Next steps
 
@@ -432,15 +473,29 @@ Run tests:
       for this model class, features built purely from existing columns
       don't beat letting XGBoost find the split/interaction itself.
       Default pipeline unchanged: 3-model ensemble, Final Score 0.791.
+- [x] Revisit local ML books for untried techniques — done 2026-08-24
+      (`notebooks/09_random_forest_and_stacking.ipynb`): Random Forest
+      (won standalone, not adopted — redundant once stacking is used)
+      and a trained stacking meta-model (won clearly, adopted). New
+      default: `src/model.py::fit_stacking_ensemble` +
+      `src/evaluate.py::cross_validate_grouped_stacked`, Final Score
+      0.8002 (up from 0.791) — see Progress log for full detail.
+- [ ] Second leaderboard submission with the stacking pipeline, to
+      confirm the public score still tracks local CV (~0.8002) the way
+      the first submission did for the equal-weight ensemble — same
+      confirmation step as the earlier `~0.791` submission, now due
+      again since the default pipeline changed.
 - [ ] **Next for more score**: an engineered feature needs to bring
       information genuinely absent from the current columns to have a
       chance (per notebooks 04 + 08's shared conclusion) — e.g. an
       external data join (health-facility distance, historical malaria
       incidence by district) rather than a derived combination of
-      columns already in `Train.csv`/`climate_features.csv`. Otherwise,
-      remaining levers are diminishing: this project has already
-      validated data handling, 3 model families, 2 rounds of tuning,
-      and ensembling. Consider treating Final Score ~0.791 as close to
-      this feature set's ceiling and shifting effort to submission
-      polish / final leaderboard checks unless a genuinely new data
-      source is identified.
+      columns already in `Train.csv`/`climate_features.csv`. Other
+      untried levers from the local books: feature selection to address
+      the `elevation`/`slope` collinearity (Hearty Ch. 7 — low priority,
+      trees are largely robust to it), or PCA/dimensionality reduction
+      on the correlated rain/temperature window families (Hearty Ch. 1).
+      Consider treating Final Score ~0.800 as close to this feature
+      set's ceiling and shifting effort to submission polish / final
+      leaderboard checks unless a genuinely new data source or technique
+      is identified.
