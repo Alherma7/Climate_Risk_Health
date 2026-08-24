@@ -461,6 +461,20 @@ Run tests:
   numbers exactly: F1=0.8088, AUC=0.7935, Final Score=**0.8027** — new
   default baseline (production threshold, fit on the full training set:
   **0.360**). 22/22 tests passing.
+- **2026-08-24** — Third Zindi leaderboard submission (threshold-tuned
+  stacking pipeline, `outputs/submission.csv`). Public score **0.8061**
+  (F1=0.8240, AUC=0.7791). AUC is bit-for-bit identical to the second
+  submission's 0.779132 — correctly confirms the threshold has zero
+  effect on the ranking/probability output, and that the AUC gap vs.
+  local CV (0.7935) traces entirely to notebook 09's stacking ensemble,
+  not to threshold tuning. F1 gained more publicly (+0.0211, 0.8029 to
+  0.8240) than the local nested-CV estimate predicted (+0.0040) — a
+  favorable surprise: the single production threshold (0.360, averaged
+  over 5 local folds) happened to suit the real test distribution better
+  than the local per-fold average suggested. Direction of every
+  local-CV decision has now matched the leaderboard on all 3
+  submissions; magnitude has varied more on this one. See Next steps
+  for full detail.
 
 ## Next steps
 
@@ -551,12 +565,28 @@ Run tests:
       `src/model.py::select_optimal_threshold`, wired through
       `fit_stacking_ensemble`/`predict_stacked`. New default: Final
       Score 0.8027 (up from 0.8002), production threshold 0.360.
-- [ ] Third leaderboard submission, to see whether the threshold-tuning
-      gain (+0.0024 Final Score locally) shows up publicly, and whether
-      the AUC gap flagged in the second submission persists, narrows, or
-      widens (this change doesn't touch AUC at all, so a persistent gap
-      here would point at something in the second submission's ensemble/
-      stacking change specifically, not at threshold tuning).
+- [x] Third leaderboard submission — done 2026-08-24. Public score
+      **0.8061** (F1=0.8240, AUC=0.7791; 0.60*0.8240 + 0.40*0.7791 =
+      0.8061, formula confirmed exact again). Two clean confirmations:
+      (1) **AUC is bit-for-bit identical to the second submission**
+      (0.779131652, both submissions) — exactly as predicted, since the
+      decision threshold cannot affect a ranking metric; also confirms
+      the graduated code change had zero unintended effect on the
+      probability outputs, only on the label column. (2) The AUC gap
+      vs. local CV (0.7935) is therefore entirely attributable to the
+      stacking ensemble itself (notebook 09's change), not to threshold
+      tuning — now observed unchanged across two submissions, though
+      still only one underlying probability vector, so not independent
+      evidence of anything beyond what the second submission already
+      showed. **F1 gained far more publicly than locally**: public F1
+      +0.0211 (0.8029 to 0.8240) vs. the +0.0040 the nested-CV estimate
+      predicted — a good surprise, not a red flag, but a reminder that
+      the single fixed production threshold (0.360, an average over 5
+      local folds) can land closer to optimal for the actual test
+      distribution than the local per-fold average suggested, in either
+      direction. `GroupKFold`-by-`location` continues to correctly
+      predict the *direction* of every change (win/no-win has matched
+      3/3 submissions); the *magnitude* has varied more this time.
 - [ ] **Next for more score**: an engineered feature needs to bring
       information genuinely absent from the current columns to have a
       chance (per notebooks 04 + 08's shared conclusion) — e.g. an
