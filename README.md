@@ -629,12 +629,24 @@ Run tests:
       `slope` collinearity — Hearty Ch. 7, low priority since trees
       already handle it; PCA on correlated rain/temperature windows —
       Hearty Ch. 1, likely to fail like notebooks 04/08's derived
-      features since it adds no new information). An engineered feature
-      needs to bring information genuinely absent from the current
-      columns to have a real chance — e.g. an external data join
-      (health-facility distance, historical malaria incidence by
-      district) rather than a derived combination of columns already in
-      `Train.csv`/`climate_features.csv`. Otherwise, treat Final Score
-      ~0.803 local / ~0.806 public as close to this feature set's
-      ceiling and shift effort to submission polish / final leaderboard
-      checks unless a genuinely new data source is identified.
+      features since it adds no new information).
+      **Correction (2026-08-24)**: an earlier version of this note
+      suggested an external data join (health-facility distance,
+      historical malaria incidence by district) as the next lever.
+      Re-read `docs/competition_rules.txt` before pursuing it and found:
+      *"You may use only the datasets provided for this challenge"* —
+      external data is against the competition rules, not just
+      low-value; disqualification risk, not a modeling tradeoff. Ruled
+      out entirely, not attempted. With that path closed and every
+      information-adding idea inside the provided data already
+      exhausted (per notebooks 04/08's conclusion: derived combinations
+      of existing columns don't beat what the trees already extract),
+      treat Final Score ~0.803 local / ~0.806 public as this dataset's
+      practical ceiling for this project. Remaining useful work is
+      verification, not more search: confirm the final submission's
+      format/reproducibility (see the polish checklist offered
+      2026-08-24: SampleSubmission.csv format match, train/test
+      categorical-dtype code consistency, prediction sanity checks,
+      full-rules re-read, full-training-data confirmation), and,
+      per the rules, select the 2 submissions to be judged on the
+      private leaderboard before the challenge closes.
