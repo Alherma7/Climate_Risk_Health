@@ -475,6 +475,33 @@ Run tests:
   local-CV decision has now matched the leaderboard on all 3
   submissions; magnitude has varied more on this one. See Next steps
   for full detail.
+- **2026-08-24** — Tuned the stacking meta-model's own regularization
+  (`notebooks/11_meta_model_regularization.ipynb`), motivated by
+  unstable per-fold meta-model coefficients observed in notebook 09
+  (e.g. XGBoost's weight ranged -0.195 to 1.144 across folds). Small
+  grid over `LogisticRegression`'s `C` (single scalar, per
+  `structuring-ml-projects` step 8 doesn't need random search), `C`
+  selected per outer fold via a further grouped inner CV over that
+  fold's out-of-fold meta-features -- never the outer validation fold.
+  Threshold tuning (notebook 10) applied identically in both arms to
+  isolate `C`'s effect alone.
+
+  | variant | F1 | AUC | Final Score | vs. baseline |
+  |---|---|---|---|---|
+  | Default C=1.0 (current default) | 0.8088 | 0.7935 | 0.8027 | — |
+  | Tuned C (per-fold grouped inner CV) | 0.8095 | 0.7922 | 0.8026 | F1 +0.0008, AUC -0.0013, no win |
+
+  **No win** — AUC regresses by a hair, fails the gate despite F1
+  ticking up slightly. The selected `C` was also unstable across folds
+  (4 of 5 picked the strongest tested regularization, `C=0.01`; fold 0
+  picked the untuned default, `C=1.0`) — with only ~25-31 training
+  locations per outer fold further split for the `C` search, there
+  isn't enough independent signal to trust the selection, the same
+  "hyperparameter search can't reliably beat sensible defaults at this
+  sample size" conclusion notebooks 05/06 reached for XGBoost, now
+  holding for the meta-model too. Logged as a negative result; not
+  adopted. Current default pipeline unchanged: stacking + tuned
+  threshold, Final Score 0.8027.
 
 ## Next steps
 
@@ -587,21 +614,27 @@ Run tests:
       direction. `GroupKFold`-by-`location` continues to correctly
       predict the *direction* of every change (win/no-win has matched
       3/3 submissions); the *magnitude* has varied more this time.
-- [ ] **Next for more score**: an engineered feature needs to bring
-      information genuinely absent from the current columns to have a
-      chance (per notebooks 04 + 08's shared conclusion) — e.g. an
-      external data join (health-facility distance, historical malaria
-      incidence by district) rather than a derived combination of
-      columns already in `Train.csv`/`climate_features.csv`. Other
-      untried levers from the local books: AdaBoost (Géron Ch. 7 —
-      low expected value, Random Forest already showed another
-      bagging/boosting variant doesn't help once stacking is in place),
-      feature selection to address the `elevation`/`slope` collinearity
-      (Hearty Ch. 7 — low priority, trees are largely robust to it), or
-      PCA/dimensionality reduction on the correlated rain/temperature
-      window families (Hearty Ch. 1 — likely to fail the same way
-      notebooks 04/08's derived features did, since it adds no
-      information a tree can't already access). Consider treating Final
-      Score ~0.803 as close to this feature set's ceiling and shifting
-      effort to submission polish / final leaderboard checks unless a
-      genuinely new data source is identified.
+- [x] Meta-model regularization tuning — done 2026-08-24
+      (`notebooks/11_meta_model_regularization.ipynb`): `C` search, no
+      win (AUC -0.0013) and the selected `C` was unstable across folds.
+      Not adopted; default pipeline unchanged, Final Score 0.8027.
+- [ ] **Next for more score**: every lever grounded in the local books
+      has now been tried (data handling, 4 model families, 2 rounds of
+      base-model tuning, feature engineering with 2 different
+      hypotheses, ensembling, stacking, threshold tuning, meta-model
+      tuning) — 5 of the last 6 experiments won, but the remaining
+      untried ideas from those books are all judged low-probability
+      (AdaBoost — Géron Ch. 7, redundant with existing boosting models
+      per Random Forest's fate; feature selection for `elevation`/
+      `slope` collinearity — Hearty Ch. 7, low priority since trees
+      already handle it; PCA on correlated rain/temperature windows —
+      Hearty Ch. 1, likely to fail like notebooks 04/08's derived
+      features since it adds no new information). An engineered feature
+      needs to bring information genuinely absent from the current
+      columns to have a real chance — e.g. an external data join
+      (health-facility distance, historical malaria incidence by
+      district) rather than a derived combination of columns already in
+      `Train.csv`/`climate_features.csv`. Otherwise, treat Final Score
+      ~0.803 local / ~0.806 public as close to this feature set's
+      ceiling and shift effort to submission polish / final leaderboard
+      checks unless a genuinely new data source is identified.

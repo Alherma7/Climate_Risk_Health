@@ -60,6 +60,14 @@ live in `C:\Users\alher\Desktop\Libros`.
   Why: backs the project rule (`structuring-ml-projects` step 8) of
   preferring random search over grid search for multi-dimensional
   hyperparameter tuning, once feature/model work is validated first.
+  Also backs `notebooks/11_meta_model_regularization.ipynb`'s small-grid
+  search (single scalar -- `C` -- doesn't need random search per the
+  same step) over the stacking meta-model's regularization, motivated
+  by unstable per-fold meta-model coefficients observed in notebook 09.
+  Result: no win (F1 +0.0008, AUC -0.0013) and the selected `C` itself
+  was unstable across folds -- not adopted, same "not enough signal for
+  hyperparameter search to beat defaults" conclusion notebooks 05/06
+  reached for XGBoost.
 
 - **Hearty, *Advanced Machine Learning with Python***, Ch. 7 "Feature
   Engineering Part II" (rescaling, derived variables, feature selection)
