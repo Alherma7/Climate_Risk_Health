@@ -414,6 +414,21 @@ Run tests:
   default). `python -m src.train` reproduces the notebook's numbers
   exactly: F1=0.8047, AUC=0.7935, Final Score=**0.8002** — new default
   baseline. 19/19 tests passing.
+- **2026-08-24** — Second Zindi leaderboard submission (stacking
+  pipeline, `outputs/submission.csv`). Public score **0.7934**
+  (F1=0.8029, AUC=0.7791 — 0.60*F1 + 0.40*AUC = 0.7934 exactly, formula
+  reconfirmed against the leaderboard's own numbers). Local CV was
+  Final=0.8002 (F1=0.8047, AUC=0.7935): public trails by -0.0068 Final,
+  driven mostly by AUC (-0.0144) rather than F1 (-0.0018). The first
+  submission (equal-weight ensemble) matched local CV almost exactly
+  (~0.791 both); this is the first time public and local have diverged
+  by more than fold-to-fold noise on one component. Within the
+  0.02-0.03 fold-to-fold spread documented since the earliest CV runs,
+  so not treated as a sign `GroupKFold`-by-`location` stopped being a
+  valid proxy — but noted as the first real crack in an otherwise
+  perfect track record, worth re-checking if a future AUC-focused
+  change (e.g. more hyperparameter tuning) looks good locally but the
+  gap doesn't close on a third submission.
 
 ## Next steps
 
@@ -480,11 +495,22 @@ Run tests:
       default: `src/model.py::fit_stacking_ensemble` +
       `src/evaluate.py::cross_validate_grouped_stacked`, Final Score
       0.8002 (up from 0.791) — see Progress log for full detail.
-- [ ] Second leaderboard submission with the stacking pipeline, to
-      confirm the public score still tracks local CV (~0.8002) the way
-      the first submission did for the equal-weight ensemble — same
-      confirmation step as the earlier `~0.791` submission, now due
-      again since the default pipeline changed.
+- [x] Second leaderboard submission with the stacking pipeline — done
+      2026-08-24. Public score **0.7934** (F1=0.8029, AUC=0.7791;
+      0.60*0.8029 + 0.40*0.7791 = 0.7934, formula confirmed exact
+      against the leaderboard's reported score). Local CV was
+      F1=0.8047, AUC=0.7935, Final=0.8002. Public trails local by
+      -0.0068 Final (-0.0018 F1, -0.0144 AUC) — a real but modest gap,
+      the first time this project's public score hasn't landed almost
+      exactly on the local CV number (the first submission matched to
+      ~0.000). Still within the fold-to-fold spread documented
+      throughout this project (individual folds have ranged over
+      0.02-0.03 on Final Score, more on AUC alone), so not treated as
+      evidence the CV strategy broke — but the AUC-specific gap is
+      larger than the F1 gap, worth watching if a future change is
+      AUC-heavy (e.g. more tuning) rather than assuming it's pure noise
+      without another data point. No action taken; `GroupKFold`-by-
+      `location` remains the trusted CV strategy.
 - [ ] **Next for more score**: an engineered feature needs to bring
       information genuinely absent from the current columns to have a
       chance (per notebooks 04 + 08's shared conclusion) — e.g. an
