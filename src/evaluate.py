@@ -15,8 +15,15 @@ from src.config import (
     METRIC_WEIGHT_AUC,
     METRIC_WEIGHT_F1,
     RANDOM_STATE,
+    SEED_ENSEMBLE_SEEDS,
 )
-from src.model import fit_stacking_ensemble, predict_ensemble, predict_stacked
+from src.model import (
+    fit_seed_ensemble,
+    fit_stacking_ensemble,
+    predict_ensemble,
+    predict_seed_ensemble,
+    predict_stacked,
+)
 
 
 def combined_score(y_true, y_pred_label, y_pred_proba) -> dict:
@@ -102,6 +109,51 @@ def cross_validate_grouped_ensemble(
 
         y_val = y.iloc[val_idx]
         label, proba = predict_ensemble(models, X.iloc[val_idx])
+
+        scores = combined_score(y_val, label, proba)
+        scores["fold"] = fold
+        rows.append(scores)
+
+    return pd.DataFrame(rows)
+
+
+def cross_validate_grouped_seed_ensemble(
+    builders_factory,
+    X: pd.DataFrame,
+    y: pd.Series,
+    groups: pd.Series,
+    seeds: list[int] = SEED_ENSEMBLE_SEEDS,
+    n_splits: int = CV_FOLDS,
+) -> pd.DataFrame:
+    """Group K-Fold cross-validation for a seed-ensembled stacking model.
+
+    Outer `GroupKFold` for evaluation, same `GROUP_COL`-by-location
+    rationale as `cross_validate_grouped`. Each fold fits the full
+    stacking pipeline once per seed (`src/model.py::fit_seed_ensemble`)
+    and scores the average of their probabilities
+    (`src/model.py::predict_seed_ensemble`). Validated in
+    notebooks/15_hillclimb_and_seed_ensembling.ipynb: beats a
+    single-seed stacking ensemble on both F1 and AUC. Fixed 0.5
+    threshold throughout (competition rules).
+
+    `builders_factory` is a one-argument callable: `seed -> builders`
+    (same contract `fit_seed_ensemble` expects).
+    """
+    gkf = GroupKFold(n_splits=n_splits)
+    rows = []
+    for fold, (train_idx, val_idx) in enumerate(
+        gkf.split(X, y, groups=groups)
+    ):
+        fitted_ensembles = fit_seed_ensemble(
+            builders_factory,
+            X.iloc[train_idx],
+            y.iloc[train_idx],
+            groups.iloc[train_idx],
+            seeds,
+        )
+
+        y_val = y.iloc[val_idx]
+        label, proba = predict_seed_ensemble(fitted_ensembles, X.iloc[val_idx])
 
         scores = combined_score(y_val, label, proba)
         scores["fold"] = fold

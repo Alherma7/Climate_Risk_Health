@@ -1,13 +1,14 @@
 """Tests for src/model.py.
 
-`predict_ensemble`, `predict_stacked`, and `select_optimal_threshold`
-are tested: they're the deterministic pieces of plumbing in this module
-(averaging/blending, thresholding, and threshold selection on known
-inputs). The `build_*` functions and `fit_stacking_ensemble` (which fit
-real models via GroupKFold) just wire hyperparameters or a CV loop
-around a constructor and are covered by the evaluation metric /
-notebooks, not unit tests (see structuring-ml-projects: don't
-unit-test model quality itself).
+`predict_ensemble`, `predict_stacked`, `select_optimal_threshold`, and
+`predict_seed_ensemble` are tested: they're the deterministic pieces of
+plumbing in this module (averaging/blending, thresholding, threshold
+selection, and seed-averaging on known inputs). The `build_*` functions
+and `fit_stacking_ensemble`/`fit_seed_ensemble` (which fit real models
+via GroupKFold) just wire hyperparameters or a CV loop around a
+constructor and are covered by the evaluation metric / notebooks, not
+unit tests (see structuring-ml-projects: don't unit-test model quality
+itself).
 
 `select_optimal_threshold` and `predict_stacked`'s `threshold` parameter
 are tested here as correct, reusable code -- not because either is used
@@ -23,7 +24,12 @@ import numpy as np
 import pytest
 from sklearn.metrics import f1_score
 
-from src.model import predict_ensemble, predict_stacked, select_optimal_threshold
+from src.model import (
+    predict_ensemble,
+    predict_seed_ensemble,
+    predict_stacked,
+    select_optimal_threshold,
+)
 
 
 class _FakeModel:
@@ -123,3 +129,30 @@ def test_select_optimal_threshold_beats_point_five_when_it_is_suboptimal():
 
     assert f1_score(y_true, label) == 1.0
     assert threshold < 0.45
+
+
+def test_predict_seed_ensemble_averages_across_ensembles():
+    ensemble_a = ([_FakeModel([0.8, 0.2])], _FakeMetaModel([0.9, 0.1]))
+    ensemble_b = ([_FakeModel([0.8, 0.2])], _FakeMetaModel([0.7, 0.3]))
+
+    label, proba = predict_seed_ensemble([ensemble_a, ensemble_b], X=None)
+
+    assert proba.tolist() == pytest.approx([0.8, 0.2])
+
+
+def test_predict_seed_ensemble_thresholds_at_point_five():
+    ensemble_a = ([_FakeModel([0.9, 0.4])], _FakeMetaModel([0.9, 0.4]))
+    ensemble_b = ([_FakeModel([0.9, 0.4])], _FakeMetaModel([0.9, 0.4]))
+
+    label, proba = predict_seed_ensemble([ensemble_a, ensemble_b], X=None)
+
+    assert label.tolist() == [1, 0]
+
+
+def test_predict_seed_ensemble_single_seed_matches_its_own_proba():
+    ensemble_a = ([_FakeModel([0.3, 0.7])], _FakeMetaModel([0.3, 0.7]))
+
+    label, proba = predict_seed_ensemble([ensemble_a], X=None)
+
+    assert proba.tolist() == [0.3, 0.7]
+    assert label.tolist() == [0, 1]

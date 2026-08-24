@@ -16,7 +16,7 @@ from src.config import (
     TARGET,
 )
 from src.data import load_raw_data, save_output
-from src.evaluate import cross_validate_grouped_stacked
+from src.evaluate import cross_validate_grouped_seed_ensemble
 from src.features import (
     add_date_features,
     add_district,
@@ -27,8 +27,8 @@ from src.model import (
     build_catboost_baseline,
     build_lightgbm_baseline,
     build_xgboost_baseline,
-    fit_stacking_ensemble,
-    predict_stacked,
+    fit_seed_ensemble,
+    predict_seed_ensemble,
 )
 
 
@@ -50,20 +50,21 @@ def main() -> None:
     neg, pos = y.value_counts().sort_index()
     scale_pos_weight = neg / pos
 
-    builders = {
-        "xgboost": lambda: build_xgboost_baseline(scale_pos_weight),
-        "lightgbm": build_lightgbm_baseline,
-        "catboost": lambda: build_catboost_baseline(categorical_features),
-    }
+    def builders_factory(seed):
+        return {
+            "xgboost": lambda: build_xgboost_baseline(scale_pos_weight, seed),
+            "lightgbm": lambda: build_lightgbm_baseline(seed),
+            "catboost": lambda: build_catboost_baseline(categorical_features, seed),
+        }
 
-    cv_scores = cross_validate_grouped_stacked(builders, X, y, groups)
+    cv_scores = cross_validate_grouped_seed_ensemble(builders_factory, X, y, groups)
     print(cv_scores)
     print(cv_scores.mean(numeric_only=True))
 
-    base_models, meta_model = fit_stacking_ensemble(builders, X, y, groups)
+    fitted_ensembles = fit_seed_ensemble(builders_factory, X, y, groups)
 
     X_test = test[categorical_features + numeric_features]
-    label, proba = predict_stacked(base_models, meta_model, X_test)
+    label, proba = predict_seed_ensemble(fitted_ensembles, X_test)
 
     submission = pd.DataFrame(
         {

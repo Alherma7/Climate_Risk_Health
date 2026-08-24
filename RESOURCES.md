@@ -207,9 +207,16 @@ live in `C:\Users\alher\Desktop\Libros`.
   by letting the model see the *feature* distribution of
   `data/raw/Test.csv`, which is one of this competition's own provided
   files, not external data), hill-climbing ensemble weights (an
-  alternative to the trained-LR stacking meta-model, not yet tried),
-  and seed ensembling (cheap variance reduction across random
-  initializations, not yet tried).
+  alternative to the trained-LR stacking meta-model), and seed
+  ensembling (cheap variance reduction across random initializations).
+  Results (2026-08-24): pseudo-labeling failed both thresholds tried
+  (`notebooks/14_pseudo_labeling.ipynb`); hill-climbing lost clearly,
+  overfitting the small inner-CV OOF set with unstable per-fold weights
+  (`notebooks/15_hillclimb_and_seed_ensembling.ipynb`); **seed
+  ensembling won on both F1 (+0.0029) and AUC (+0.0015)** -- the first
+  technique since the district/lat-long fix to move AUC in the right
+  direction, not just F1 -- and is now the default in
+  `src/model.py::fit_seed_ensemble`/`predict_seed_ensemble`.
 
 - **GitHub: Neshmwaniki/zindi_busara — winning solution, Busara Mental
   Health Challenge (Zindi)** (https://github.com/Neshmwaniki/zindi_busara)

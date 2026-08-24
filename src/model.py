@@ -22,6 +22,7 @@ from src.config import (
     CATBOOST_PARAMS,
     LIGHTGBM_PARAMS,
     RANDOM_STATE,
+    SEED_ENSEMBLE_SEEDS,
     STACKING_INNER_SPLITS,
     XGBOOST_PARAMS,
 )
@@ -76,7 +77,9 @@ def build_logistic_regression_baseline(
     )
 
 
-def build_xgboost_baseline(scale_pos_weight: float) -> XGBClassifier:
+def build_xgboost_baseline(
+    scale_pos_weight: float, random_state: int | None = None
+) -> XGBClassifier:
     """XGBoost baseline: native categorical support, no preprocessing
     pipeline needed (no missing values in this dataset, per EDA; trees
     don't need feature scaling).
@@ -94,11 +97,20 @@ def build_xgboost_baseline(scale_pos_weight: float) -> XGBClassifier:
     Current default model (replaced
     `build_logistic_regression_baseline`, kept above for reference and
     as the model other techniques are compared against).
+
+    `random_state`, when given, overrides `XGBOOST_PARAMS`'s own value
+    -- used by `fit_seed_ensemble` to fit the same model across several
+    seeds; every other caller omits it and gets the validated default.
     """
-    return XGBClassifier(scale_pos_weight=scale_pos_weight, **XGBOOST_PARAMS)
+    params = (
+        XGBOOST_PARAMS
+        if random_state is None
+        else {**XGBOOST_PARAMS, "random_state": random_state}
+    )
+    return XGBClassifier(scale_pos_weight=scale_pos_weight, **params)
 
 
-def build_lightgbm_baseline() -> LGBMClassifier:
+def build_lightgbm_baseline(random_state: int | None = None) -> LGBMClassifier:
     """LightGBM: native categorical support (pandas `category` dtype),
     same requirements as `build_xgboost_baseline`.
 
@@ -106,12 +118,20 @@ def build_lightgbm_baseline() -> LGBMClassifier:
     individually in notebooks/03_gradient_boosting_baselines.ipynb
     (Final Score 0.787, close behind XGBoost's 0.788) and as an ensemble
     component in notebooks/07_ensemble.ipynb. Not used standalone in the
-    default pipeline — see `predict_ensemble`.
+    default pipeline — see `predict_ensemble`. `random_state` overrides
+    `LIGHTGBM_PARAMS`'s value, same purpose as `build_xgboost_baseline`'s.
     """
-    return LGBMClassifier(**LIGHTGBM_PARAMS)
+    params = (
+        LIGHTGBM_PARAMS
+        if random_state is None
+        else {**LIGHTGBM_PARAMS, "random_state": random_state}
+    )
+    return LGBMClassifier(**params)
 
 
-def build_catboost_baseline(categorical_features: list[str]) -> CatBoostClassifier:
+def build_catboost_baseline(
+    categorical_features: list[str], random_state: int | None = None
+) -> CatBoostClassifier:
     """CatBoost: native categorical support via explicit `cat_features`
     (column names), unlike LightGBM/XGBoost which infer it from dtype.
 
@@ -119,8 +139,15 @@ def build_catboost_baseline(categorical_features: list[str]) -> CatBoostClassifi
     in notebooks/03_gradient_boosting_baselines.ipynb (Final Score
     0.784) and as an ensemble component in notebooks/07_ensemble.ipynb.
     Not used standalone in the default pipeline — see `predict_ensemble`.
+    `random_state` overrides `CATBOOST_PARAMS`'s value, same purpose as
+    `build_xgboost_baseline`'s.
     """
-    return CatBoostClassifier(cat_features=categorical_features, **CATBOOST_PARAMS)
+    params = (
+        CATBOOST_PARAMS
+        if random_state is None
+        else {**CATBOOST_PARAMS, "random_state": random_state}
+    )
+    return CatBoostClassifier(cat_features=categorical_features, **params)
 
 
 def predict(model, X) -> tuple:
@@ -261,3 +288,56 @@ def predict_stacked(base_models: list, meta_model, X, threshold: float = 0.5) ->
     proba = meta_model.predict_proba(meta_features)[:, 1]
     label = (proba >= threshold).astype(int)
     return label, proba
+
+
+def fit_seed_ensemble(
+    builders_factory,
+    X: pd.DataFrame,
+    y: pd.Series,
+    groups: pd.Series,
+    seeds: list[int] = SEED_ENSEMBLE_SEEDS,
+) -> list:
+    """Fit the stacking ensemble once per seed in `seeds`, varying only
+    the base models' `random_state` (the meta-model's `LogisticRegression`
+    stays at `RANDOM_STATE` inside `fit_stacking_ensemble` -- matches what
+    was actually validated, not a broader claim that meta-model seeding
+    doesn't matter).
+
+    Source: NVIDIA, "The Kaggle Grandmasters Playbook" (seed ensembling
+    -- "ensembling XGBoost models across 100 different seeds clearly
+    outperformed single-seed training"), reviewed 2026-08-24 while
+    researching AUC-improvement ideas (see `RESOURCES.md`). Validated in
+    notebooks/15_hillclimb_and_seed_ensembling.ipynb: beats a
+    single-seed stacking ensemble on both F1 (+0.0029) and AUC
+    (+0.0015) -- variance reduction, consistent with the ~0.02-0.03
+    fold-to-fold spread observed throughout this project. Replaces
+    `fit_stacking_ensemble` as the default in `src/train.py`.
+
+    `builders_factory` is a one-argument callable: `seed -> builders`
+    (a dict of name -> zero-argument model-building callable, same
+    contract `fit_stacking_ensemble` expects). Returns a list of
+    `(fitted_base_models, fitted_meta_model)` tuples, one per seed, for
+    `predict_seed_ensemble` to average.
+    """
+    return [
+        fit_stacking_ensemble(builders_factory(seed), X, y, groups)
+        for seed in seeds
+    ]
+
+
+def predict_seed_ensemble(fitted_ensembles: list, X) -> tuple:
+    """Score new/unseen data by averaging `predict_stacked`'s probability
+    across each seed's fitted stacking ensemble (see `fit_seed_ensemble`).
+
+    `fitted_ensembles` is a list of `(base_models, meta_model)` tuples.
+    Fixed 0.5 threshold (this competition's rules forbid any other
+    value -- see `select_optimal_threshold`'s docstring). Returns
+    `(binary_label, probability)` matching the submission format.
+    """
+    probas = [
+        predict_stacked(base_models, meta_model, X)[1]
+        for base_models, meta_model in fitted_ensembles
+    ]
+    avg_proba = np.mean(probas, axis=0)
+    label = (avg_proba >= 0.5).astype(int)
+    return label, avg_proba

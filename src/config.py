@@ -57,6 +57,16 @@ CV_FOLDS = 5
 # than the full dataset -- keeps a similar group-per-fold ratio.
 STACKING_INNER_SPLITS = 4
 
+# Seed ensemble: random seeds for src/model.py::fit_seed_ensemble, which
+# fits the full stacking pipeline once per seed (varying only the base
+# models' random_state; the meta-model keeps RANDOM_STATE) and averages
+# the resulting probabilities. Validated in
+# notebooks/15_hillclimb_and_seed_ensembling.ipynb (2026-08-24): beats a
+# single-seed stacking ensemble on both F1 (+0.0029) and AUC (+0.0015),
+# consistent with the ~0.02-0.03 fold-to-fold spread observed throughout
+# this project -- real model instability that averaging smooths out.
+SEED_ENSEMBLE_SEEDS = [42, 1, 2, 3, 4]
+
 # XGBoost baseline hyperparameters: library-default-ish starting point,
 # not yet tuned (tuning happens after model work is validated, per
 # structuring-ml-projects step 8). Validated as the default model in
@@ -113,7 +123,12 @@ CATBOOST_PARAMS = {
 # notebooks/09_random_forest_and_stacking.ipynb, the largest single win
 # in the project. predict_ensemble is kept for reference/reuse (e.g. as
 # a component test fixture) but is no longer the default in
-# src/train.py.
+# src/train.py. SUPERSEDED AGAIN 2026-08-24 (same day): a single
+# stacking ensemble is itself now wrapped in a 5-seed average (see
+# SEED_ENSEMBLE_SEEDS above, src/model.py::fit_seed_ensemble) -- beats a
+# single-seed stacking ensemble on both F1 (+0.0029) and AUC (+0.0015),
+# notebooks/15_hillclimb_and_seed_ensembling.ipynb. This is now the
+# default in src/train.py.
 
 # Official competition metric: Final Score = 0.60 * F1 + 0.40 * ROC-AUC
 # (see docs/competition_rules.txt and notebooks/00_starter_reference.ipynb).

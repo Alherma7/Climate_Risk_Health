@@ -703,6 +703,48 @@ Run tests:
   from, so it was a poor mechanistic fit here regardless of tuning.
   Not adopted; no changes to `src/`. Current default unchanged
   (Final Score 0.7998).
+- **2026-08-24** — Tested the two remaining ideas from the Kaggle
+  Grandmasters Playbook review
+  (`notebooks/15_hillclimb_and_seed_ensembling.ipynb`), against the
+  current default (fixed 0.5 threshold, `district` + raw lat/long,
+  Final Score 0.7998 recomputed this run):
+
+  | variant | F1 | AUC | Final Score | vs. baseline |
+  |---|---|---|---|---|
+  | Baseline (trained meta-model) | 0.8033 | 0.7946 | 0.7998 | — |
+  | Hill-climbing ensemble weights | 0.7905 | 0.7938 | 0.7919 | F1 -0.0128, AUC -0.0007, no win |
+  | **Seed ensemble (5 seeds)** | **0.8062** | **0.7960** | **0.8021** | **+0.0023, WIN (both components)** |
+
+  **Hill-climbing loses clearly**: per-fold weights were unstable and
+  often extreme (XGBoost dropped to 0 weight in 4 of 5 folds; CatBoost
+  got 100% weight in one fold) — a classic small-sample overfit, same
+  lesson as notebook 11's meta-model `C` tuning: not enough signal at
+  ~25-31 training locations per fold for an aggressive discrete search
+  to beat the trained `LogisticRegression` meta-model's smoother,
+  regularized combination. **Seed ensembling wins, and on both
+  components** — refitting the full stacking pipeline across 5 seeds
+  (varying only the base models' `random_state`; the meta-model stays
+  at `RANDOM_STATE`) and averaging probabilities reduces variance
+  consistent with the ~0.02-0.03 fold-to-fold spread seen throughout
+  this project. This is the first technique since the district/lat-long
+  fix to move AUC in the right direction, not just F1 — directly
+  relevant to the AUC gap this whole research round was launched to
+  investigate. **Adopted.** Graduated into `src/`:
+  `build_xgboost_baseline`/`build_lightgbm_baseline`/
+  `build_catboost_baseline` gained an optional `random_state` override
+  (defaults preserve prior behavior exactly, no regression risk to
+  existing callers); `model.py` gained `fit_seed_ensemble` (fits the
+  stacking pipeline once per seed) and `predict_seed_ensemble`
+  (averages `predict_stacked` across seeds); `evaluate.py` gained
+  `cross_validate_grouped_seed_ensemble`; `config.py` gained
+  `SEED_ENSEMBLE_SEEDS = [42, 1, 2, 3, 4]`; `train.py` rewired to use
+  the seed ensemble as the default. 3 new unit tests for
+  `predict_seed_ensemble`, mirroring `predict_ensemble`/
+  `predict_stacked`'s pattern. `python -m src.train` reproduces the
+  notebook's numbers closely: F1=0.8062, AUC=0.7960, Final
+  Score=**0.8021** — new default baseline (took ~45 minutes to run,
+  5x the single-seed pipeline's cost, all 3 base model families fit 5
+  times per fold). 31/31 tests passing.
 
 ## Next steps
 
@@ -902,13 +944,27 @@ Run tests:
       same Playbook review: hill-climbing ensemble weights (alternative
       to the trained-LR stacking meta-model), seed ensembling (cheap
       variance reduction) — neither chosen yet, still open options.
+- [x] Hill-climbing ensemble weights and seed ensembling — done
+      2026-08-24 (`notebooks/15_hillclimb_and_seed_ensembling.ipynb`).
+      Hill-climbing lost (unstable, overfit per-fold weights). **Seed
+      ensembling won on both F1 and AUC** — adopted, graduated into
+      `src/model.py::fit_seed_ensemble`/`predict_seed_ensemble`. New
+      default: Final Score 0.8021 (up from 0.7998), first technique
+      since the district/lat-long fix to move AUC itself, not just F1.
+      Costs ~45 minutes to run `python -m src.train` (5x the
+      single-seed pipeline). Full detail in Progress log.
+- [ ] Sixth leaderboard submission with the seed-ensemble pipeline, to
+      see whether its AUC gain (+0.0015 local) shows up publicly and
+      narrows the gap to the leaderboard leader at all — the first
+      change since threshold tuning's retraction to specifically target
+      AUC rather than F1.
 - [ ] **AUC gap remains the project's biggest lever** (~0.10 to the
-      leaderboard leader vs. ~0.03 on F1) and pseudo-labeling's
-      root-cause finding sharpens what's needed: something that helps
-      the model become *better calibrated/more confident* on unseen
-      locations, not something that assumes confidence it doesn't have.
-      Hill-climbing ensemble weights and seed ensembling remain
-      untried candidates from the same research round; neither
-      specifically targets under-confidence on unseen locations the way
-      pseudo-labeling was meant to, so treat them as lower-priority
-      unless a more targeted idea doesn't materialize.
+      leaderboard leader, now measured against a 0.7960 local AUC
+      rather than 0.7946). Pseudo-labeling's root-cause finding still
+      holds: the model is under-confident on unseen locations, and
+      seed ensembling's AUC win, while real, is a variance-reduction
+      effect, not a fix for that underlying under-confidence. A
+      technique that directly targets calibration/confidence on unseen
+      locations (rather than averaging away noise around an
+      under-confident estimate) remains the more promising unexplored
+      direction if further AUC gains are wanted.
