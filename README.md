@@ -1099,10 +1099,11 @@ Run tests:
       against submission 2 (last also-0.5-threshold submission): F1
       +0.0084, **AUC +0.0044**, Final +0.0068 — both components
       improved publicly. Full detail in Progress log.
-- [ ] User to decide whether any disclosure or corrective action is
-      warranted for the 3rd/4th submissions given
-      `docs/competition_rules.txt`'s code-review and disqualification
-      provisions — not something to decide unilaterally here.
+- [x] User decided (2026-08-25): no disclosure or corrective action for
+      the 3rd/4th submissions. The rules violation itself was already
+      corrected the same day it was found (2026-08-24 retraction, see
+      Progress log) — the fixed 0.5 threshold has been the only one
+      used in every pipeline and submission since.
 - [x] Research comparable projects for AUC-improvement ideas — done
       2026-08-24: NVIDIA Kaggle Grandmasters Playbook + Busara Zindi
       repo reviewed (`RESOURCES.md`), pseudo-labeling tried
