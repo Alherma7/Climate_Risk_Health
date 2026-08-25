@@ -134,3 +134,27 @@ CATBOOST_PARAMS = {
 # (see docs/competition_rules.txt and notebooks/00_starter_reference.ipynb).
 METRIC_WEIGHT_F1 = 0.60
 METRIC_WEIGHT_AUC = 0.40
+
+# Focal loss: focusing parameter (gamma) for the custom training
+# objective in src/model.py::build_xgboost_focal / build_lightgbm_focal.
+# Source: Lin, Goyal, Girshick, He, Dollar, "Focal Loss for Dense Object
+# Detection", ICCV 2017 (arXiv:1708.02002) -- down-weights the loss
+# contribution of confidently-correct examples and concentrates
+# gradient on ones the model is currently unsure about, targeting the
+# under-confidence-on-unseen-locations finding from
+# notebooks/14_pseudo_labeling.ipynb without estimating anything
+# location-level (unlike every other AUC-gap technique tried the same
+# day, all of which failed -- see README Progress log, 2026-08-25).
+# `alpha` (the class-balance term) is computed at runtime from the
+# actual training label distribution
+# (src/model.py::compute_focal_alpha), not a fixed constant here, since
+# it depends on the data. Validated in
+# notebooks/16_covariate_shift_correction.ipynb: a small grid
+# {0, 0.5, 1, 2, 3, 4, 5} found a non-monotonic peak at gamma=3.0 -- the
+# only one of 9 techniques tried that day to clear the gate against
+# both a single-seed pilot and the actual 5-seed production default,
+# beating the latter on both F1 (+0.0047) and AUC (+0.0012). Now the
+# default in src/train.py, replacing the standard binary:logistic /
+# binary objective for XGBoost/LightGBM (CatBoost has no equivalent
+# custom-objective path this clean, kept on its default loss).
+FOCAL_GAMMA = 3.0

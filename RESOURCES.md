@@ -115,6 +115,27 @@ live in `C:\Users\alher\Desktop\Libros`.
   now the default in `src/model.py::fit_stacking_ensemble` /
   `src/train.py` (2026-08-24).
 
+- **Zhang et al., *Dive into Deep Learning***, Ch. 4.7.3 "Correction of
+  Distribution Shift" -- Covariate Shift Correction (pp. 159-161)
+  Why: reviewed 2026-08-25 while investigating the AUC gap -- train/test
+  share almost no `location`s (EDA, notebook 01) and several raw
+  features correlate with location, textbook covariate shift (`P(X)`
+  differs, `P(y|X)` assumed stable). No local book covers geostatistics
+  or domain adaptation directly; this is D2L's own treatment. Motivated
+  three variants in `notebooks/16_covariate_shift_correction.ipynb`: a
+  logistic-regression domain classifier (source=training-fold
+  locations, target=held-out-fold locations, features only) estimates
+  per-row importance weights `beta_i = p(z=1|x_i)/p(z=0|x_i)`, used as
+  `sample_weight` refitting the stacking ensemble's base models.
+  Domain-classifier AUC (0.687-0.911 across folds) confirmed real,
+  detectable covariate shift in every variant tried. All three failed
+  the gate regardless: unnormalized weights (F1 +0.0058, AUC -0.0089),
+  weights renormalized to mean 1 (F1 +0.0018, AUC -0.0108, worse), and
+  weights from a domain classifier restricted to geo/climate features
+  only excluding age/zone/gender (F1 +0.0018, AUC -0.0104, no better --
+  age/zone/gender barely contributed to domain separability in the
+  first place). Not adopted -- see README Progress log (2026-08-25).
+
 ## Papers
 
 - **Bergstra & Bengio, "Random Search for Hyper-Parameter Optimization"
@@ -139,6 +160,74 @@ live in `C:\Users\alher\Desktop\Libros`.
   failed the gate (logged as negative results) — cited here per step 3
   regardless of outcome, since the source justified building and
   testing the experiment.
+
+- **Lin, Goyal, Girshick, He, Dollar, "Focal Loss for Dense Object
+  Detection", ICCV 2017 (arXiv:1708.02002)**
+  Why: identified 2026-08-25 via a deep-reasoning research pass
+  specifically looking for an AUC-gap technique mechanistically
+  distinct from 7 same-day failures (all rooted in noisy small-sample
+  location estimation -- only 39 training locations -- or accidental
+  damage to `age`'s signal, notebook 16). Focal loss reshapes the
+  *training loss* by confidence, not rows/features/locations: it
+  down-weights confidently-correct examples and concentrates gradient
+  on ones the model is currently unsure about, directly targeting the
+  model's under-confidence on unseen locations found in
+  `notebooks/14_pseudo_labeling.ipynb`. Implemented as a custom
+  XGBoost/LightGBM training objective (gradient derived by hand,
+  verified against a numerical finite-difference check to 4e-10 max
+  error; Hessian obtained by finite-differencing the verified gradient
+  rather than hand-deriving the harder second derivative, floored
+  positive since focal loss is non-convex in places). `alpha`
+  (class-balance term) set from this dataset's own class balance
+  (~0.35), not the paper's own default of 0.25 (tuned for detection's
+  much more extreme, oppositely-directed imbalance). A small `gamma`
+  grid {0, 0.5, 1, 2, 3, 4, 5} found a non-monotonic peak at
+  `gamma=3.0` -- the only one of 9 AUC-gap techniques tried on
+  2026-08-25 to clear the gate, at both single-seed-pilot and real
+  5-seed-production scale (vs. production default: F1 +0.0047, AUC
+  +0.0012). **Adopted** -- now the default in
+  `src/model.py::build_xgboost_focal`/`build_lightgbm_focal`,
+  `src/train.py`. See README Progress log (2026-08-25) for full detail.
+
+- **Waldo Tobler, "A Computer Movie Simulating Urban Growth in the
+  Detroit Region", *Economic Geography*, 46(sup1), 1970, pp. 234-240**
+  Why: Tobler's First Law of Geography ("everything is related to
+  everything else, but near things are more related than distant
+  things") is the classical justification for Inverse Distance
+  Weighting (IDW) spatial interpolation. No local book covers
+  geostatistics, so this is the source of record. Motivated a
+  standalone diagnostic in `notebooks/16_covariate_shift_correction.ipynb`
+  (2026-08-25): blend the model's prediction with the IDW-weighted
+  empirical target rate of nearby training locations (Haversine
+  distance, power=2), to borrow strength for unseen locations from
+  their geographic neighbors. The cheap standalone check (no model
+  fitting) showed the IDW signal alone has ~zero ranking power (fold
+  AUCs 0.45-0.52) -- killed before the expensive full blend was built.
+  Likely cause: raw location-level target rate is confounded by each
+  location's age composition (independent of geography), swamping any
+  true geographic risk signal. Not adopted.
+
+- **UnfoldAI, "Addressing train-test divergence: The power of
+  adversarial validation"** (https://unfoldai.com/adversarial-validation/)
+  Why: reviewed 2026-08-25 for a methodology to identify and drop (not
+  reweight) the specific features most responsible for train/held-out
+  separability, as a structurally different way to act on the same
+  covariate-shift diagnosis as the D2L-sourced reweighting variants
+  above (no small-sample row-weighting risk, since dropping only
+  removes information). Methodology: merge source/target rows
+  (excluding the true label), train a classifier to distinguish them,
+  rank features by importance, iteratively remove the most
+  discriminative feature(s), and stop once ROC-AUC moves back toward
+  0.5. Implemented in `notebooks/16_covariate_shift_correction.ipynb`
+  with a LightGBM domain classifier (capped at 5 removed features or
+  AUC<0.55), applied per outer fold. Result: catastrophic (AUC -0.137)
+  -- `latitude`/`longitude` were correctly dropped every fold (domain
+  AUC 0.98-1.0, a near-exact location fingerprint), but the same greedy
+  procedure also dropped `age` -- this project's single most predictive
+  feature -- in 3 of 5 folds; those exact 3 folds collapsed to AUC
+  ~0.55-0.58 while the 2 folds that kept `age` stayed near baseline.
+  Not adopted, but the failure mechanism is a clean, useful finding
+  (see README Progress log).
 
 ## Official library docs
 
@@ -185,6 +274,29 @@ live in `C:\Users\alher\Desktop\Libros`.
   bug that a first fix (mapping unseen test categories to NaN) solved
   for XGBoost but broke for CatBoost; a string sentinel works for all
   three.
+
+- **XGBoost docs, "Feature Interaction Constraints"**
+  (https://xgboost.readthedocs.io/en/stable/tutorials/feature_interaction_constraint.html)
+  Why: reviewed 2026-08-25 for a regularization approach targeting the
+  same covariate-shift diagnosis from a different mechanism -- restrict
+  what the base models are structurally allowed to fit, rather than
+  detecting shift with an auxiliary classifier and reweighting/dropping
+  (the family of techniques that failed above). "The constraint `[0,
+  1]` indicates that variables x0 and x1 are allowed to interact with
+  each other but with no other variable." LightGBM exposes the same
+  mechanism (integer feature-index groups only in its Python API,
+  unlike XGBoost which also accepts feature names -- GitHub
+  lightgbm-org/LightGBM#6376); CatBoost has no equivalent, left
+  unconstrained. Implemented in
+  `notebooks/16_covariate_shift_correction.ipynb`: block
+  age/zone/gender from interacting with geo/climate features in the
+  same tree path. Closest near-miss of the reweighting/feature-family
+  attempts: F1 +0.0023, AUC -0.0024, Final Score +0.0004 (first
+  positive Final Score of the day) -- still fails the gate's
+  no-regression rule. A refinement letting `district` interact with
+  both groups (hypothesis: district-level malaria endemicity might
+  legitimately interact with age) was slightly worse (F1 +0.0003, AUC
+  -0.0029). Not adopted.
 
 ## Comparable projects
 

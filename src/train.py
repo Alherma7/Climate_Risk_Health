@@ -16,7 +16,7 @@ from src.config import (
     TARGET,
 )
 from src.data import load_raw_data, save_output
-from src.evaluate import cross_validate_grouped_seed_ensemble
+from src.evaluate import cross_validate_grouped_seed_ensemble_with_proba_fns
 from src.features import (
     add_date_features,
     add_district,
@@ -25,10 +25,13 @@ from src.features import (
 )
 from src.model import (
     build_catboost_baseline,
-    build_lightgbm_baseline,
-    build_xgboost_baseline,
-    fit_seed_ensemble,
-    predict_seed_ensemble,
+    build_lightgbm_focal,
+    build_xgboost_focal,
+    compute_focal_alpha,
+    fit_seed_ensemble_with_proba_fns,
+    lgbm_focal_proba,
+    predict_seed_ensemble_with_proba_fns,
+    xgb_focal_proba,
 )
 
 
@@ -47,24 +50,35 @@ def main() -> None:
     y = train[TARGET]
     groups = train[GROUP_COL]
 
-    neg, pos = y.value_counts().sort_index()
-    scale_pos_weight = neg / pos
+    alpha = compute_focal_alpha(y)
 
     def builders_factory(seed):
         return {
-            "xgboost": lambda: build_xgboost_baseline(scale_pos_weight, seed),
-            "lightgbm": lambda: build_lightgbm_baseline(seed),
+            "xgboost": lambda: build_xgboost_focal(alpha, random_state=seed),
+            "lightgbm": lambda: build_lightgbm_focal(alpha, random_state=seed),
             "catboost": lambda: build_catboost_baseline(categorical_features, seed),
         }
 
-    cv_scores = cross_validate_grouped_seed_ensemble(builders_factory, X, y, groups)
+    proba_fns = {
+        "xgboost": xgb_focal_proba,
+        "lightgbm": lgbm_focal_proba,
+        "catboost": lambda m, Xd: m.predict_proba(Xd)[:, 1],
+    }
+
+    cv_scores = cross_validate_grouped_seed_ensemble_with_proba_fns(
+        builders_factory, proba_fns, X, y, groups
+    )
     print(cv_scores)
     print(cv_scores.mean(numeric_only=True))
 
-    fitted_ensembles = fit_seed_ensemble(builders_factory, X, y, groups)
+    fitted_ensembles = fit_seed_ensemble_with_proba_fns(
+        builders_factory, proba_fns, X, y, groups
+    )
 
     X_test = test[categorical_features + numeric_features]
-    label, proba = predict_seed_ensemble(fitted_ensembles, X_test)
+    label, proba = predict_seed_ensemble_with_proba_fns(
+        fitted_ensembles, proba_fns, X_test
+    )
 
     submission = pd.DataFrame(
         {

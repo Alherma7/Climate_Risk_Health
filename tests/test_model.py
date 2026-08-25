@@ -1,14 +1,15 @@
 """Tests for src/model.py.
 
-`predict_ensemble`, `predict_stacked`, `select_optimal_threshold`, and
-`predict_seed_ensemble` are tested: they're the deterministic pieces of
-plumbing in this module (averaging/blending, thresholding, threshold
-selection, and seed-averaging on known inputs). The `build_*` functions
-and `fit_stacking_ensemble`/`fit_seed_ensemble` (which fit real models
-via GroupKFold) just wire hyperparameters or a CV loop around a
-constructor and are covered by the evaluation metric / notebooks, not
-unit tests (see structuring-ml-projects: don't unit-test model quality
-itself).
+`predict_ensemble`, `predict_stacked`, `select_optimal_threshold`,
+`predict_seed_ensemble`, and their `_with_proba_fns` counterparts are
+tested: they're the deterministic pieces of plumbing in this module
+(averaging/blending, thresholding, threshold selection, and
+seed-averaging on known inputs). The `build_*` functions and
+`fit_stacking_ensemble`/`fit_seed_ensemble`/their `_with_proba_fns`
+counterparts (which fit real models via GroupKFold) just wire
+hyperparameters or a CV loop around a constructor and are covered by
+the evaluation metric / notebooks, not unit tests (see
+structuring-ml-projects: don't unit-test model quality itself).
 
 `select_optimal_threshold` and `predict_stacked`'s `threshold` parameter
 are tested here as correct, reusable code -- not because either is used
@@ -18,16 +19,33 @@ submitting any decision threshold other than 0.5 (see
 `predict_stacked`/`train.py` never call it. The tests stay to prove the
 function itself works, in case it's reused in a project without that
 constraint.
+
+`focal_loss_grad_analytical` and `compute_focal_alpha` are tested too:
+the former against an independent finite-difference implementation
+(the same check performed in
+notebooks/16_covariate_shift_correction.ipynb, kept here as a
+permanent regression test), the latter on known class-balance inputs.
+`focal_loss_hess_numerical`, `make_focal_objective`, `build_xgboost_focal`,
+`build_lightgbm_focal`, `xgb_focal_proba`, and `lgbm_focal_proba` are
+not unit-tested directly -- they either compose already-tested pieces,
+wire hyperparameters, or require a fitted model (covered by the
+evaluation metric / notebook 16, same reasoning as the other `build_*`
+functions above).
 """
 
 import numpy as np
+import pandas as pd
 import pytest
 from sklearn.metrics import f1_score
 
 from src.model import (
+    compute_focal_alpha,
+    focal_loss_grad_analytical,
     predict_ensemble,
     predict_seed_ensemble,
+    predict_seed_ensemble_with_proba_fns,
     predict_stacked,
+    predict_stacked_with_proba_fns,
     select_optimal_threshold,
 )
 
@@ -156,3 +174,87 @@ def test_predict_seed_ensemble_single_seed_matches_its_own_proba():
 
     assert proba.tolist() == [0.3, 0.7]
     assert label.tolist() == [0, 1]
+
+
+def test_predict_stacked_with_proba_fns_builds_meta_features_from_extractors():
+    fitted_base_models = {"a": _FakeModel([0.8, 0.2]), "b": _FakeModel([0.4, 0.6])}
+    proba_fns = {
+        "a": lambda m, X: m.predict_proba(X)[:, 1],
+        "b": lambda m, X: m.predict_proba(X)[:, 1],
+    }
+    meta_model = _FakeMetaModel([0.5, 0.5])
+
+    predict_stacked_with_proba_fns(fitted_base_models, proba_fns, meta_model, X=None)
+
+    assert meta_model.seen_meta_features.tolist() == [[0.8, 0.4], [0.2, 0.6]]
+
+
+def test_predict_stacked_with_proba_fns_never_calls_predict_proba():
+    # The whole reason this function exists: a model fit with a custom
+    # training objective (see build_xgboost_focal/build_lightgbm_focal)
+    # can't be trusted to expose probabilities via predict_proba --
+    # LightGBM's sklearn wrapper returns raw scores instead in that
+    # case. Only the per-model proba_fns extractor may be used.
+    class _MarginOnlyModel:
+        def predict_proba(self, X):
+            raise AssertionError("predict_proba should not be called")
+
+    fitted_base_models = {"a": _MarginOnlyModel()}
+    proba_fns = {"a": lambda m, X: np.array([0.7, 0.3])}
+    meta_model = _FakeMetaModel([0.5, 0.5])
+
+    predict_stacked_with_proba_fns(fitted_base_models, proba_fns, meta_model, X=None)
+
+    assert meta_model.seen_meta_features.tolist() == [[0.7], [0.3]]
+
+
+def test_predict_seed_ensemble_with_proba_fns_averages_across_ensembles():
+    proba_fns = {"a": lambda m, X: m.predict_proba(X)[:, 1]}
+    ensemble_a = ({"a": _FakeModel([0.8, 0.2])}, _FakeMetaModel([0.9, 0.1]))
+    ensemble_b = ({"a": _FakeModel([0.8, 0.2])}, _FakeMetaModel([0.7, 0.3]))
+
+    label, proba = predict_seed_ensemble_with_proba_fns(
+        [ensemble_a, ensemble_b], proba_fns, X=None
+    )
+
+    assert proba.tolist() == pytest.approx([0.8, 0.2])
+
+
+def _focal_loss_reference(x, y, gamma, alpha):
+    """Independent (non-src) focal loss value, used only to numerically
+    verify focal_loss_grad_analytical via finite differences."""
+    p = 1.0 / (1.0 + np.exp(-x))
+    p = np.clip(p, 1e-7, 1 - 1e-7)
+    pt = np.where(y == 1, p, 1 - p)
+    at = np.where(y == 1, alpha, 1 - alpha)
+    return -at * (1 - pt) ** gamma * np.log(pt)
+
+
+def test_focal_loss_grad_analytical_matches_finite_difference():
+    rng = np.random.default_rng(0)
+    x = rng.uniform(-6, 6, size=500)
+    y = rng.integers(0, 2, size=500)
+    gamma, alpha, eps = 2.0, 0.25, 1e-4
+
+    analytical = focal_loss_grad_analytical(x, y, gamma, alpha)
+    numerical = (
+        _focal_loss_reference(x + eps, y, gamma, alpha)
+        - _focal_loss_reference(x - eps, y, gamma, alpha)
+    ) / (2 * eps)
+
+    assert np.max(np.abs(analytical - numerical)) < 1e-4
+
+
+def test_compute_focal_alpha_balanced_classes():
+    y = pd.Series([0, 0, 1, 1])
+
+    assert compute_focal_alpha(y) == pytest.approx(0.5)
+
+
+def test_compute_focal_alpha_upweights_the_minority_class():
+    # 1 negative out of 4 rows -- alpha should equal its share (0.25),
+    # matching this project's actual class balance (positive is the
+    # majority, unlike the focal loss paper's detection setting).
+    y = pd.Series([0, 1, 1, 1])
+
+    assert compute_focal_alpha(y) == pytest.approx(0.25)

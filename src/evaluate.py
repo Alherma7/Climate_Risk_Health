@@ -19,9 +19,11 @@ from src.config import (
 )
 from src.model import (
     fit_seed_ensemble,
+    fit_seed_ensemble_with_proba_fns,
     fit_stacking_ensemble,
     predict_ensemble,
     predict_seed_ensemble,
+    predict_seed_ensemble_with_proba_fns,
     predict_stacked,
 )
 
@@ -154,6 +156,55 @@ def cross_validate_grouped_seed_ensemble(
 
         y_val = y.iloc[val_idx]
         label, proba = predict_seed_ensemble(fitted_ensembles, X.iloc[val_idx])
+
+        scores = combined_score(y_val, label, proba)
+        scores["fold"] = fold
+        rows.append(scores)
+
+    return pd.DataFrame(rows)
+
+
+def cross_validate_grouped_seed_ensemble_with_proba_fns(
+    builders_factory,
+    proba_fns: dict,
+    X: pd.DataFrame,
+    y: pd.Series,
+    groups: pd.Series,
+    seeds: list[int] = SEED_ENSEMBLE_SEEDS,
+    n_splits: int = CV_FOLDS,
+) -> pd.DataFrame:
+    """Like `cross_validate_grouped_seed_ensemble`, for base models
+    needing per-model probability extraction instead of the standard
+    `predict_proba(X)[:, 1]` -- see
+    `model.py::fit_stacking_ensemble_with_proba_fns`'s docstring (a
+    custom training objective, e.g. `build_xgboost_focal`, means
+    `predict_proba` can't be trusted). `builders_factory(seed)` must
+    return a builders dict sharing keys with `proba_fns`.
+
+    Validated in notebooks/16_covariate_shift_correction.ipynb
+    (2026-08-25) for `build_xgboost_focal`/`build_lightgbm_focal`
+    (focal loss, `config.FOCAL_GAMMA`): the first technique to beat the
+    5-seed production default on both F1 and AUC since seed ensembling
+    itself (notebooks/15). Now the default in `src/train.py`.
+    """
+    gkf = GroupKFold(n_splits=n_splits)
+    rows = []
+    for fold, (train_idx, val_idx) in enumerate(
+        gkf.split(X, y, groups=groups)
+    ):
+        fitted_ensembles = fit_seed_ensemble_with_proba_fns(
+            builders_factory,
+            proba_fns,
+            X.iloc[train_idx],
+            y.iloc[train_idx],
+            groups.iloc[train_idx],
+            seeds,
+        )
+
+        y_val = y.iloc[val_idx]
+        label, proba = predict_seed_ensemble_with_proba_fns(
+            fitted_ensembles, proba_fns, X.iloc[val_idx]
+        )
 
         scores = combined_score(y_val, label, proba)
         scores["fold"] = fold

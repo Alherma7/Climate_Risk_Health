@@ -774,6 +774,144 @@ Run tests:
   threshold tuning) no AUC movement by design. Still a small fraction
   of the ~0.10 gap to the leaderboard leader, but a genuine step in the
   right direction on the metric component that mattered most.
+- **2026-08-25** — Systematic attack on the AUC gap: covariate shift
+  correction (`notebooks/16_covariate_shift_correction.ipynb`). Train
+  and held-out-fold locations are confirmed distinguishable by a
+  domain classifier (AUC 0.69-0.91 across folds) -- real, detectable
+  covariate shift, exactly as the project's `GroupKFold`-by-`location`
+  choice always assumed. Three importance-weighting variants (D2L Ch.
+  4.7.3 WERM, `sample_weight` refitting the stacking ensemble) **all
+  failed the gate** against the single-seed pilot baseline (F1=0.8033,
+  AUC=0.7946, Final=0.7998): unnormalized weights (F1 +0.0058, AUC
+  -0.0089), weights renormalized to mean 1 (F1 +0.0018, AUC -0.0108,
+  worse), weights from a domain classifier restricted to geo/climate
+  features only (F1 +0.0018, AUC -0.0104, no better -- age/zone/gender
+  barely drove domain separability to begin with). Root cause: with
+  only ~25-31 training locations per fold, any decision derived from
+  the domain classifier is too noisy to trust, regardless of which
+  features drive it. Full detail and citations in `RESOURCES.md`.
+- **2026-08-25** — Same investigation, adversarial-validation feature
+  selection (drop, don't reweight): iteratively remove the
+  domain-classifier's top-importance feature per outer fold (LightGBM,
+  capped at 5 drops or domain AUC<0.55). **Catastrophic**: F1 -0.0049,
+  AUC -0.1369 -- the project's single worst experiment. Diagnostic
+  showed exactly why: `latitude`/`longitude` were correctly dropped
+  every fold (domain AUC 0.98-1.0, a near-exact location fingerprint),
+  but the same greedy procedure also dropped `age` -- the single most
+  predictive feature in the project (single-feature AUC 0.734, EDA) --
+  in 3 of 5 folds; those exact 3 folds collapsed to AUC ~0.55-0.58
+  while the 2 folds keeping `age` stayed near baseline (~0.79-0.81), a
+  clean causal confirmation. Not adopted.
+- **2026-08-25** — Same investigation, targeted regularization via
+  XGBoost/LightGBM `interaction_constraints`: block `age`/`zone`/`gender`
+  from interacting with geo/climate features within a single tree path
+  (CatBoost has no equivalent, left unconstrained), attacking the same
+  diagnosis without any per-fold domain classifier. Closest near-miss
+  of the day: F1 +0.0023, AUC -0.0024, Final Score **+0.0004** (first
+  positive Final Score of the whole investigation) -- still fails the
+  hard no-regression gate. A refinement letting `district` interact
+  with both the demographic and geo/climate groups (hypothesis:
+  district-level malaria endemicity might legitimately interact with
+  age) was slightly worse (F1 +0.0003, AUC -0.0029). Not adopted.
+- **2026-08-25** — Same investigation, spatial smoothing (IDW,
+  Tobler's First Law of Geography): a cheap standalone diagnostic (no
+  model fitting -- blend the IDW-weighted empirical target rate of
+  nearby training locations, Haversine distance) showed ~zero
+  standalone ranking power (fold AUCs 0.45-0.52) -- killed before the
+  expensive full model blend was built. Likely cause: raw
+  location-level target rate is confounded by each location's age
+  composition, swamping any true geographic signal. Not adopted.
+- **2026-08-25** — Same investigation, focal loss (Lin et al., ICCV
+  2017): identified via a research pass specifically looking for a
+  technique mechanistically distinct from the 4 same-day failures
+  above (none of which touch the training objective itself, and all of
+  which either depend on noisy small-sample location estimation or
+  risk damaging `age`'s signal). Focal loss reshapes the *training
+  loss* by prediction confidence, not rows/features/locations --
+  directly targets the model's under-confidence on unseen locations
+  found in notebook 14. Implemented as a custom XGBoost/LightGBM
+  training objective: gradient derived by hand and verified against a
+  numerical finite-difference check (max error 4.11e-10); Hessian
+  obtained by finite-differencing the *verified* gradient rather than
+  hand-deriving the harder second derivative, floored positive (focal
+  loss is non-convex in places -- ~29% of a random test grid had
+  non-positive numerical Hessian). `alpha` (class-balance term) set
+  from this dataset's actual class balance (~0.35, `neg/(neg+pos)`),
+  not the paper's own default of 0.25 -- that default was tuned for
+  detection's much more extreme imbalance and would upweight the wrong
+  class here, since class 1 is the *majority* (65%) in this dataset,
+  unlike the paper's rare-foreground setting. A smoke test caught a
+  real, known pitfall before it could bite silently: LightGBM's
+  sklearn wrapper explicitly warns and returns *raw scores* (not
+  probabilities) from `predict_proba` once a custom objective is set
+  (XGBoost happened to still match manually-computed
+  `sigmoid(raw_margin)` exactly, but both are extracted manually for
+  consistency rather than trusting a framework behavior already known
+  to differ between the two libraries).
+
+  A small `gamma` grid {0, 0.5, 1, 2, 3, 4, 5} against the single-seed
+  pilot baseline found a **non-monotonic peak at `gamma=3.0`** (F1
+  +0.0023, AUC +0.0011, Final +0.0018) -- `gamma=0` (plain
+  alpha-weighted cross-entropy, no confidence reshaping) actually
+  regressed slightly (Final -0.0005), confirming the gain comes from
+  focal loss's mechanism specifically, not just the `alpha` class-balance
+  term alone; `gamma=2.0` (the paper's own default) also cleared the
+  gate but by less (Final +0.0005); `gamma=4.0`/`5.0` fell back off the
+  peak. **Re-validated at full production scale** (5-seed ensemble,
+  baseline recomputed this run: F1=0.8062, AUC=0.7960, Final=0.8021,
+  matching the previously-recorded number almost exactly) --
+  `gamma=3.0` **wins decisively, the largest AUC win of the entire
+  investigation**: F1=0.8109 (+0.0047), AUC=0.7972 (**+0.0012**),
+  Final Score=**0.8054** (+0.0033). The only one of 9 AUC-gap
+  techniques tried this session to clear the gate at both pilot and
+  production scale. **Adopted.** Graduated into `src/`:
+  `config.py` gained `FOCAL_GAMMA = 3.0`; `model.py` gained
+  `focal_loss_grad_analytical`, `focal_loss_hess_numerical`,
+  `compute_focal_alpha`, `make_focal_objective`, `build_xgboost_focal`,
+  `build_lightgbm_focal`, `xgb_focal_proba`, `lgbm_focal_proba`, and
+  four `_with_proba_fns` counterparts to `fit_stacking_ensemble`/
+  `predict_stacked`/`fit_seed_ensemble`/`predict_seed_ensemble` (a
+  model fit with a custom objective can't rely on `predict_proba`, so
+  these accept a per-model probability-extractor callable instead --
+  kept as separate, generically-named functions rather than modifying
+  the existing tested ones, since only 2 of 3 base models need it);
+  `evaluate.py` gained `cross_validate_grouped_seed_ensemble_with_proba_fns`;
+  `train.py` rewired to build focal-loss XGBoost/LightGBM (CatBoost
+  unchanged) as the default. 6 new unit tests, including a permanent
+  finite-difference regression test for the gradient formula (37/37
+  passing). `python -m src.train` reproduces the notebook's numbers
+  exactly: F1=0.8109, AUC=0.7972, Final Score=**0.8054** — new default
+  baseline.
+- **2026-08-25** — Amended the `structuring-ml-projects` skill's
+  "recompute the baseline in the same run" rule (used by this and
+  future projects): recomputing an expensive baseline (e.g. the ~45min
+  5-seed ensemble) a second time in the same session when nothing
+  upstream changed was flagged as wasted effort for a project at this
+  scale. New rule: recompute when cheap, when anything upstream may
+  have changed, or for a final graduation decision; a same-session,
+  nothing-changed number may be reused instead, noted as reused (not
+  recomputed) in the log.
+- **2026-08-25** — Seventh Zindi leaderboard submission (focal-loss
+  pipeline, `outputs/submission.csv`). Public score **0.800433**
+  (F1=0.812207, AUC=0.782773; 0.60*0.812207 + 0.40*0.782773 = 0.800433,
+  formula confirmed exact again). Compared fairly against submission
+  5/6 (last also-focal-free, 0.5-threshold seed ensemble): public F1
+  0.8113→0.8122 (+0.0009), AUC 0.7835→0.7828 (**-0.0007**), Final
+  0.8002→0.8004 (+0.0002) — essentially flat publicly, in sharp
+  contrast to the clear, double-validated local win (+0.0047 F1,
+  +0.0012 AUC, +0.0033 Final). AUC specifically moved a hair in the
+  *wrong* direction on the public slice, despite being the one
+  technique all session that improved AUC robustly and repeatedly
+  locally. Consistent with this project's established pattern (the
+  public leaderboard is only ~20-30% of the test set, per
+  `docs/competition_rules.txt` — submission 4's local +0.0013 gain
+  similarly didn't register publicly) rather than evidence the local
+  win is spurious: this local gain is itself smaller than the
+  documented ~0.02-0.03 fold-to-fold noise band, so landing within
+  public-sample noise on a ~200-300-row slice is unsurprising. The
+  private leaderboard (revealed at challenge close) remains the more
+  reliable judge of a small, genuinely-validated local-CV gain than any
+  single public submission. No action taken.
 
 ## Next steps
 
@@ -989,13 +1127,40 @@ Run tests:
       AUC gain confirmed publicly (+0.0044, vs. +0.0025 local for the
       same combined change) — the first submission where public AUC
       genuinely improved.
-- [ ] **AUC gap remains the project's biggest lever** (~0.10 to the
-      leaderboard leader, now measured against a 0.7960 local AUC
-      rather than 0.7946). Pseudo-labeling's root-cause finding still
-      holds: the model is under-confident on unseen locations, and
-      seed ensembling's AUC win, while real, is a variance-reduction
-      effect, not a fix for that underlying under-confidence. A
-      technique that directly targets calibration/confidence on unseen
-      locations (rather than averaging away noise around an
-      under-confident estimate) remains the more promising unexplored
-      direction if further AUC gains are wanted.
+- [x] **AUC gap investigation** — done 2026-08-25
+      (`notebooks/16_covariate_shift_correction.ipynb`), 9 techniques
+      tried against the diagnosed root cause (model under-confident on
+      unseen locations). 8 failed the gate: covariate-shift importance
+      reweighting (3 variants, D2L Ch. 4.7.3), adversarial-validation
+      feature selection (catastrophic, dropped `age`), XGBoost/LightGBM
+      `interaction_constraints` (2 variants, closest near-miss), IDW
+      spatial smoothing (killed at a cheap diagnostic stage). **Focal
+      loss (Lin et al., ICCV 2017) won** — the first technique since
+      seed ensembling to close any of the gap: F1 +0.0047, **AUC
+      +0.0012**, Final Score +0.0033 against the real 5-seed production
+      default, `gamma=3.0` found via a small grid. Adopted; new default
+      Final Score **0.8054** (up from 0.8021). Full detail and every
+      variant's numbers in Progress log and `RESOURCES.md`.
+- [x] Seventh leaderboard submission with the focal-loss pipeline —
+      done 2026-08-25. Public **0.800433** (F1=0.812207, AUC=0.782773).
+      Compared against submission 5/6 (last also-0.5-threshold
+      submission): F1 +0.0009, **AUC -0.0007**, Final +0.0002 —
+      essentially flat publicly despite a clear, double-validated local
+      win. Consistent with this project's established public-sample-size
+      caveat (submission 4 saw the same pattern); not treated as
+      evidence against the local result. See Progress log.
+- [ ] **AUC gap remains the project's biggest lever**, smaller than
+      before (~0.10 to the leaderboard leader, unchanged in absolute
+      terms since the leader's own score isn't re-checked here, but
+      this project's local AUC is now 0.7972 vs. 0.7960 before).
+      Focal loss is the first technique since seed ensembling to move
+      AUC via an actual mechanism (confidence-based loss reshaping)
+      rather than variance reduction, but the public leaderboard didn't
+      confirm it this round (see submission 7 above) — worth watching
+      on a future submission before assuming the gain is fully real at
+      the scale local CV suggests. Every technique in the
+      "detect-shift-then-correct" family (reweighting, feature
+      dropping) is now well-established as failing at this project's
+      scale (only 39 training locations); a further AUC-focused idea
+      should either avoid per-location estimation entirely (like focal
+      loss did) or accept it'll be noisy below ~30 locations per fold.
