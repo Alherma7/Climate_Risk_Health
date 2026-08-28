@@ -1,3 +1,15 @@
+[NOTE, added 2026-08-28: this file is a literal saved copy of Zindi's
+generic platform "Rules" tab. The "Datasets, packages and general
+principles" section below says "You may use only the datasets provided
+for this challenge" -- this line is superseded for THIS project. The
+challenge's own Description/Data tab explicitly encourages public
+external climate datasets (ERA5, CHIRPS, NDVI, land surface
+temperature), and a competition forum thread has Zindi staff
+(meganomaly) confirming they edited the rules to resolve this exact
+Rules-vs-Data contradiction in the Data tab's favor. See README.md
+Progress log, 2026-08-28 entry, for full detail and sourcing. Do not
+treat the line below as current without re-checking the live Rules tab.]
+
 By joining the competition, you are indicating that you agree to be bound to the competition rules.
 
     Languages and tools: You may only use open-source languages and tools in building models for this challenge.

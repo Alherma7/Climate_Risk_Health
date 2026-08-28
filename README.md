@@ -912,6 +912,74 @@ Run tests:
   private leaderboard (revealed at challenge close) remains the more
   reliable judge of a small, genuinely-validated local-CV gain than any
   single public submission. No action taken.
+- **2026-08-28** — **External data ruling reversed.** The 2026-08-24
+  call ruling out external data (`docs/competition_rules.txt`: *"You
+  may use only the datasets provided for this challenge"*) was based
+  on Zindi's generic Rules-tab boilerplate. The user found the
+  challenge's own Description/Data tab says the opposite: *"Participants
+  are encouraged to use publicly available climate datasets to enrich
+  the training data. Permitted sources include temperature reanalysis
+  products such as ERA5, rainfall datasets such as CHIRPS, and
+  satellite-derived environmental indicators such as NDVI or land
+  surface temperature... All external datasets used must be publicly
+  accessible... share links to any external data sources on the
+  competition forum."* A forum thread confirms this wasn't just stale
+  copy: another participant flagged the exact Rules-vs-Data
+  contradiction, and Zindi staff (`meganomaly`) replied *"I have edited
+  the rules so it's clearer"* — i.e. the platform itself resolved the
+  conflict in favor of the Data tab's wording. A second forum thread
+  shows another participant's disclosed external sources (per the
+  "share on forum" transparency requirement): APHRC IMHDSS Climate &
+  Health (Hugging Face, CC-BY 4.0), Malaria Atlas Project PfPR 2-10
+  rasters (CC-BY 4.0), WHO GHO Uganda malaria estimates (CC BY-NC-SA
+  3.0 IGO), CHIRPS v2.0 Africa monthly rainfall (CC-BY 4.0), WorldPop
+  Uganda 2020 1km (CC-BY 4.0), OSM Uganda health amenities via Overpass
+  API (ODbL 1.0), Natural Earth lakes (public domain). **Net effect**:
+  external public climate/health datasets are permitted after all,
+  reopening the health-facility-distance / malaria-incidence join idea
+  shelved on 2026-08-24 (see that Progress entry and the "still ruled
+  out" note in Next steps below, both superseded by this entry) — not
+  yet designed or attempted; needs its own brainstorm/EDA pass and a
+  RESOURCES.md citation per source before any feature is built, same
+  as every other technique in this project. `docs/competition_rules.txt`
+  itself is Zindi's generic template and still contains the outdated
+  line; not edited here since it's a literal saved copy of that tab,
+  but must not be read as still governing this project's data
+  decisions.
+- **2026-08-28** — **External data scope narrowed again; APHRC/HDSS
+  dataset ruled out.** While evaluating candidate sources, the
+  APHRC Climate_and_Health dataset on Hugging Face
+  (https://huggingface.co/datasets/APHRC/Climate_and_Health) turned out
+  to be individual-record-level data from the same Iganga-Mayuge HDSS
+  site and 2007-2022 period as this competition (schema confirmed via
+  the HF datasets-server API: `gender`, `birthdate`, `deathdate`, `age`,
+  `ICD10causeofdeaths`, `ICD10codes`, `GeneralCoD`
+  [communicable/non-communicable], `causeofdeath`, plus climate columns
+  matching `Train.csv`'s granularity almost exactly). `GeneralCoD`/
+  `causeofdeath` are almost certainly the basis `is_climate_sensitive`
+  was derived from. Stopped mid-investigation (was about to check row
+  overlap against `Test.csv` via exact-match on deathdate/age/gender/
+  climate values; did not complete it, since doing so would itself be
+  executing the exact leak vector below) once a third forum thread
+  surfaced: a participant asked Zindi directly whether public
+  non-climate (health/demographic/surveillance) datasets are permitted
+  at all, and whether joining one at the individual-record level to look
+  up test-row labels is a "data leak" under the rules -- unanswered by
+  Zindi as of this writing. That thread also reports the corrected Rules
+  tab text verbatim: *"the datasets provided for this challenge as well
+  as publicly available **climate** datasets"* -- scoped to climate
+  data specifically, not the broader "any public dataset" reading. Net
+  effect: **APHRC/HDSS-style individual-record datasets are ruled out
+  entirely**, independent of the 2026-08-28 external-data reversal above
+  -- this is a distinct, unresolved rules question, not covered by
+  Zindi's climate-data clarification, and the disqualification risk
+  ("data leaks... practices that compromise the inherent value of your
+  solution", `docs/competition_rules.txt`) is real regardless of forum
+  precedent (one participant disclosing use of it does not mean it's
+  safe). The MAP subnational/national malaria-rate data
+  (region/country x year aggregates, no individual records, no
+  cause-of-death) is unaffected by this concern and remains in progress
+  -- see the next Progress entry.
 
 ## Next steps
 
@@ -1076,12 +1144,14 @@ Run tests:
       be paired with it — not on its own, since pairing a losing change
       with a winning one to net out positive isn't how the gate works,
       but if a genuine F1-focused win is found later, re-testing the
-      combination could be worth a few minutes. Otherwise: still ruled
-      out are external data (competition rules) and the previously
-      -tried local-books ideas that already failed their gate (AdaBoost,
-      meta-model tuning, 2 rounds of feature engineering hypotheses) or
-      were judged low-probability without being tried (feature
-      selection, PCA) — no new evidence has appeared to revisit those.
+      combination could be worth a few minutes. Otherwise: **external
+      data is no longer ruled out** — see the 2026-08-28 Progress log
+      correction, this reverses the note below and the 2026-08-24 entry
+      it refers to. Still ruled out: the previously-tried local-books
+      ideas that already failed their gate (AdaBoost, meta-model
+      tuning, 2 rounds of feature engineering hypotheses) or were judged
+      low-probability without being tried (feature selection, PCA) — no
+      new evidence has appeared to revisit those.
       The clearest remaining lesson from this session: re-examining the
       project's *own past decisions* against the *current* pipeline
       (location handling) found more score than any new technique tried
@@ -1165,3 +1235,20 @@ Run tests:
       scale (only 39 training locations); a further AUC-focused idea
       should either avoid per-location estimation entirely (like focal
       loss did) or accept it'll be noisy below ~30 locations per fold.
+- [ ] **External data now permitted (2026-08-28 correction)** — decide
+      which public source(s) to pursue and brainstorm the join/feature
+      design before building anything (per `structuring-ml-projects`
+      steps 2-3: EDA the candidate source, find/confirm its source
+      citation for `RESOURCES.md`, only then prototype in a notebook).
+      Candidates on the table, none vetted yet: the original
+      health-facility-distance / historical malaria-incidence-by-district
+      idea from 2026-08-24; a second forum participant's disclosed list
+      (Malaria Atlas Project PfPR 2-10, WHO GHO Uganda malaria
+      estimates, WorldPop Uganda 2020 1km, OSM health amenities via
+      Overpass, APHRC IMHDSS Climate & Health, Natural Earth lakes,
+      CHIRPS v2.0 Africa monthly — this project already has CHIRPS-derived
+      rainfall features from the competition's own provided data, so a
+      raw CHIRPS join specifically may be redundant, worth checking
+      before building it). Must stay publicly accessible and get posted
+      to the competition forum per the Data tab's transparency
+      requirement before submitting anything trained on it.
