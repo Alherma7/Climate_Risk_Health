@@ -35,7 +35,7 @@ live in `C:\Users\alher\Desktop\Libros`.
   `docs/competition_rules.txt` alone hadn't made unambiguous. The
   technique and its source citation remain accurate; the function stays
   in `src/` as correct, tested, unused code, not wired into this
-  project's pipeline. See README Progress log (2026-08-24) for the
+  project's pipeline. See docs/PROGRESS.md (2026-08-24) for the
   retraction and corrected local CV number.
 
 - **Richert & Coelho, *Building Machine Learning Systems with Python***,
@@ -134,7 +134,7 @@ live in `C:\Users\alher\Desktop\Libros`.
   weights from a domain classifier restricted to geo/climate features
   only excluding age/zone/gender (F1 +0.0018, AUC -0.0104, no better --
   age/zone/gender barely contributed to domain separability in the
-  first place). Not adopted -- see README Progress log (2026-08-25).
+  first place). Not adopted -- see docs/PROGRESS.md (2026-08-25).
 
 ## Papers
 
@@ -187,7 +187,7 @@ live in `C:\Users\alher\Desktop\Libros`.
   5-seed-production scale (vs. production default: F1 +0.0047, AUC
   +0.0012). **Adopted** -- now the default in
   `src/model.py::build_xgboost_focal`/`build_lightgbm_focal`,
-  `src/train.py`. See README Progress log (2026-08-25) for full detail.
+  `src/train.py`. See docs/PROGRESS.md (2026-08-25) for full detail.
 
 - **Waldo Tobler, "A Computer Movie Simulating Urban Growth in the
   Detroit Region", *Economic Geography*, 46(sup1), 1970, pp. 234-240**
@@ -227,7 +227,7 @@ live in `C:\Users\alher\Desktop\Libros`.
   feature -- in 3 of 5 folds; those exact 3 folds collapsed to AUC
   ~0.55-0.58 while the 2 folds that kept `age` stayed near baseline.
   Not adopted, but the failure mechanism is a clean, useful finding
-  (see README Progress log).
+  (see docs/PROGRESS.md).
 
 ## Official library docs
 
@@ -298,6 +298,51 @@ live in `C:\Users\alher\Desktop\Libros`.
   legitimately interact with age) was slightly worse (F1 +0.0003, AUC
   -0.0029). Not adopted.
 
+## External data sources
+
+- **Malaria Atlas Project (MAP)** (https://data.malariaatlas.org, CC-BY 4.0)
+  Why: disclosed by another Zindi participant per the Data tab's
+  transparency requirement, evaluated 2026-08-29 in
+  `notebooks/17_external_data_eda.ipynb` after the 2026-08-28 external-data
+  rules reversal. `subnational_unit.csv`/`national_unit.csv` give
+  Incidence Rate, Infection Prevalence and Mortality Rate by Uganda region
+  (Northern/Eastern/Central/Western) and year, 2007-2022 — exactly this
+  project's date range. Single-feature AUC: 0.589/0.572/0.551
+  (mortality/incidence/prevalence). Caveat found the same session: raw
+  `year` alone scores 0.608, nearly identical to these — see the "Chequeo
+  de cordura" note in the notebook and the docs/PROGRESS.md entry
+  (2026-08-29). Not yet validated with `GroupKFold`; not graduated.
+
+- **WHO Global Health Observatory (GHO) OData API**
+  (https://ghoapi.azureedge.net, WHO open data terms)
+  Why: same 2026-08-29 evaluation. Uganda-only, national-level (no
+  regional breakdown) malaria incidence/mortality/ITN-coverage indicators
+  by year. Single-feature AUC 0.611/0.608/0.510. The incidence/mortality
+  numbers are within noise of raw `year`'s own AUC (0.608) -- likely a
+  temporal-trend proxy, not genuine malaria signal, pending further
+  validation. Not graduated.
+
+- **OpenStreetMap via Overpass API** (https://overpass-api.de, ODbL 1.0)
+  Why: same session, distance from each record's lat/long to the nearest
+  tagged health facility (`amenity` in hospital/clinic/doctors/
+  health_post/dispensary) within the dataset's bounding box. Single-feature
+  AUC 0.500 -- indistinguishable from pure noise. Candidate closed, no
+  further validation planned for this exact feature. Note: the default
+  `requests` User-Agent gets a 406 from Overpass's Apache front-end; a
+  custom `User-Agent` header is required (see notebook cell).
+
+- **Wikipedia, "Districts of Uganda"** (UBOS-sourced table)
+  (https://en.wikipedia.org/wiki/Districts_of_Uganda)
+  Why: this project's `district` column (`src/features.py::add_district`)
+  has no regional (admin1) counterpart, but the MAP/WHO GHO joins above
+  need one. Rather than add `geopandas`/`shapely` for a spatial join
+  against real admin1 boundaries, the 10 districts present in train+test
+  were checked one by one against this UBOS-sourced table (plus the
+  Entebbe/Mbale city pages for the two city-status edge cases) and mapped
+  manually to Central/Eastern/Western (see `DISTRICT_TO_REGION` in
+  `notebooks/17_external_data_eda.ipynb`). No Northern-region district
+  appears in this dataset.
+
 ## Comparable projects
 
 - **NVIDIA, "The Kaggle Grandmasters Playbook: 7 Battle-Tested Modeling
@@ -337,7 +382,7 @@ live in `C:\Users\alher\Desktop\Libros`.
   no explicit class-imbalance handling, and a hand-tuned probability
   threshold (0.5-0.6 treated as positive) -- notably, exactly the kind
   of threshold manipulation this project's own competition explicitly
-  forbids (see README Progress log, 2026-08-24 retraction). Logged as
+  forbids (see docs/PROGRESS.md, 2026-08-24 retraction). Logged as
   reviewed-but-not-useful: less rigorous than this project's own
   pipeline, no technique worth adopting from it.
 

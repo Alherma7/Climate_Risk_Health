@@ -2,7 +2,7 @@
 
 Every function here must be validated against the project's evaluation
 metric in a notebook before being added (see RESOURCES.md for sources
-and README.md Progress log for validation results).
+and docs/PROGRESS.md for validation results).
 """
 
 import pandas as pd

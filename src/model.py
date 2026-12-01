@@ -243,7 +243,7 @@ def select_optimal_threshold(y_true, y_proba, grid=None) -> float:
     in notebooks/10_threshold_tuning.ipynb (2026-08-24, F1 +0.0040 over
     a fixed 0.5 threshold) and briefly graduated into `src/`, submitted
     on the 3rd and 4th leaderboard entries -- then retracted the same
-    day (see README Progress log) after re-reading the competition's
+    day (see docs/PROGRESS.md) after re-reading the competition's
     "AI4EAC Health Challenge Info.pdf" (2026-03-26 webinar slides, not
     tracked in this repo): *"Setting a probability threshold is strictly
     forbidden. Your binary target should be based on the default

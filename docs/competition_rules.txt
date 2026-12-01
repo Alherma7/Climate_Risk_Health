@@ -6,7 +6,7 @@ challenge's own Description/Data tab explicitly encourages public
 external climate datasets (ERA5, CHIRPS, NDVI, land surface
 temperature), and a competition forum thread has Zindi staff
 (meganomaly) confirming they edited the rules to resolve this exact
-Rules-vs-Data contradiction in the Data tab's favor. See README.md
+Rules-vs-Data contradiction in the Data tab's favor. See docs/PROGRESS.md
 Progress log, 2026-08-28 entry, for full detail and sourcing. Do not
 treat the line below as current without re-checking the live Rules tab.]
 

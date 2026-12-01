@@ -144,7 +144,7 @@ METRIC_WEIGHT_AUC = 0.40
 # under-confidence-on-unseen-locations finding from
 # notebooks/14_pseudo_labeling.ipynb without estimating anything
 # location-level (unlike every other AUC-gap technique tried the same
-# day, all of which failed -- see README Progress log, 2026-08-25).
+# day, all of which failed -- see docs/PROGRESS.md, 2026-08-25).
 # `alpha` (the class-balance term) is computed at runtime from the
 # actual training label distribution
 # (src/model.py::compute_focal_alpha), not a fixed constant here, since
